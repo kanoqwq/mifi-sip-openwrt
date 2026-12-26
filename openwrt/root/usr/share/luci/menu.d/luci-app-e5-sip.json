@@ -1,0 +1,105 @@
+{
+  "admin/services/e5-sip": {
+    "title": "SIP gateway",
+    "order": 60,
+    "action": {
+      "type": "firstchild"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/phone": {
+    "title": "Web phone",
+    "order": 61,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/phone"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/mailbox": {
+    "title": "Voicemail",
+    "order": 62,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/mailbox"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/overview": {
+    "title": "Overview",
+    "order": 60,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/gateway"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/recordings": {
+    "title": "Call recordings",
+    "order": 63,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/recordings"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/contacts": {
+    "title": "Contacts",
+    "order": 65,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/directory"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/history": {
+    "title": "Call history",
+    "order": 66,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/directory"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  },
+  "admin/services/e5-sip/api": {
+    "title": "Open API",
+    "order": 100,
+    "action": {
+      "type": "view",
+      "path": "e5-sip/api"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-e5-sip"
+      ]
+    }
+  }
+}

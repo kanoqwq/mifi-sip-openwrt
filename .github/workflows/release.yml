@@ -1,0 +1,94 @@
+name: OpenWrt ARM64 release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: development-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run offline checks and build the OpenWrt APK
+        shell: bash
+        run: |
+          export OPENWRT_BUILD_WORKSPACE="$RUNNER_TEMP/openwrt-build"
+          mkdir -p "$OPENWRT_BUILD_WORKSPACE"
+          if ! python3 tools/build.py --apk; then
+            tail -n 100 out/build-logs/*/command.log
+            exit 1
+          fi
+
+      - name: Update rolling OpenWrt release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=continuous
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer main commit is available. Skipping this release."
+            exit 0
+          fi
+
+          build_dir=$(jq -er '.output' out/build-state/latest.json)
+          (cd "$build_dir" && sha256sum --check SHA256SUMS)
+          archive=e5-sip-gateway-pro-development-aarch64.tar.gz
+          apk_files=("$build_dir"/*.apk)
+          [[ ${#apk_files[@]} -eq 1 && -f "${apk_files[0]}" ]]
+          apk_name=${apk_files[0]##*/}
+          build_id="${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          archive_asset="e5-sip-gateway-aarch64-$build_id.tar.gz"
+          apk_asset="${apk_name%.apk}-$build_id.apk"
+          cp "$build_dir/$archive" "$RUNNER_TEMP/$archive_asset"
+          cp "${apk_files[0]}" "$RUNNER_TEMP/$apk_asset"
+          assets=("$RUNNER_TEMP/$apk_asset" "$RUNNER_TEMP/$archive_asset")
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            printf 'Source commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'The OpenWrt APK contains the Pro and MU300 audio modules and MU300 DSP. Offline checks passed.\n\n'
+            printf 'SHA-256:\n\n```\n'
+            (cd "$RUNNER_TEMP" && sha256sum "$apk_asset" "$archive_asset")
+            printf '```\n'
+          } > "$notes"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}"
+          else
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" \
+              --title "OpenWrt ARM64 build" --latest --notes-file "$notes"
+          fi
+
+          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$tag" \
+            -f sha="$GITHUB_SHA" -F force=true --silent
+          gh release edit "$tag" --title "OpenWrt ARM64 build" --prerelease=false --latest --notes-file "$notes"
+
+          # Keep the previous download until the replacement is published.
+          old_assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          while IFS= read -r old_asset; do
+            if [[ "$old_asset" == "$archive_asset" || "$old_asset" == "$apk_asset" ]]; then
+              continue
+            fi
+            if [[ "$old_asset" =~ ^e5-sip-gateway-aarch64-[0-9a-f]{12}-[0-9]+-[0-9]+\.tar\.gz$ ||
+                  "$old_asset" =~ ^e5-sip-gateway-[0-9][A-Za-z0-9.-]*-[0-9a-f]{12}-[0-9]+-[0-9]+\.apk$ ]]; then
+              gh release delete-asset "$tag" "$old_asset" --yes
+            fi
+          done <<< "$old_assets"

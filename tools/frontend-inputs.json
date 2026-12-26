@@ -1,0 +1,41 @@
+{
+  "wavesurfer.js": {
+    "version": "8.0.5",
+    "tarball": "https://registry.npmjs.org/wavesurfer.js/-/wavesurfer.js-8.0.5.tgz",
+    "tarball_sha256": "386400975c6ae54df89f3470c0ae42646d4ef1a28c43765d57aae6e1e3ad403e",
+    "bundle": "wavesurfer.min.js",
+    "bundle_sha256": "ed10038af7cd8d0c242e2034bb0d7509377aa45455f5f207637db7b37542cc07",
+    "bytes": 53371,
+    "repository": {
+      "url": "git+ssh://git@github.com/katspaugh/wavesurfer.js.git",
+      "type": "git"
+    },
+    "license": "BSD-3-Clause"
+  },
+  "webrtc-adapter": {
+    "version": "9.0.6",
+    "tarball": "https://registry.npmjs.org/webrtc-adapter/-/webrtc-adapter-9.0.6.tgz",
+    "tarball_sha256": "361e50645a020ab2f598b5ea740ab81e49db32a22e1c588ecfde36ce874b428e",
+    "bundle": "webrtc-adapter.js",
+    "bundle_sha256": "4c229747115c1545d5c35ab4dd1dce13de30817fc362697f44dc6abe3efa8d17",
+    "bytes": 132500,
+    "repository": {
+      "url": "git+https://github.com/webrtchacks/adapter.git",
+      "type": "git"
+    },
+    "license": "BSD-3-Clause"
+  },
+  "fflate": {
+    "version": "0.8.3",
+    "tarball": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz",
+    "tarball_sha256": "38c2cd824402407b43153c782274aec2ea83ea688e4aa0b743c5f2c305857d92",
+    "bundle": "fflate.js",
+    "bundle_sha256": "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83",
+    "bytes": 33044,
+    "repository": {
+      "url": "git+https://github.com/101arrowz/fflate.git",
+      "type": "git"
+    },
+    "license": "MIT"
+  }
+}

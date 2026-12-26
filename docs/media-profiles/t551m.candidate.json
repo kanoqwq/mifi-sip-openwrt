@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "validated": false,
+  "evidence": "T551M stock ODM voice_playback routes; uplink tone passed, downlink with this route set is not yet hardware validated. See docs/T551M-DEPLOYMENT.zh-CN.md.",
+  "model": "t551m",
+  "compatible": "sprd,ums9621",
+  "playback": "FE_ST_VOICE_PCM_P",
+  "capture": "FE_ST_VOICE_C",
+  "playback_rate": 16000,
+  "playback_period": 640,
+  "capture_rate": 8000,
+  "capture_period": 960,
+  "echo_cancellation": false,
+  "routes": [
+    { "name": "VBC_DSP_VOICE_PCM_PLAY_MODE", "value": "VOICE_PCM_PLAY_UPLINK_ONLY" },
+    { "name": "VBC_DSP_VOICE_CAPTURE_TYPE", "value": "VOICE_CAPTURE_DOWNLINK" },
+    { "name": "VBC_MUX_ADC3", "value": "ADC_IN_DAC1" },
+    { "name": "VBC ADC3 DG Set", "value": "24,24" },
+    { "name": "VBC_MUX_ST", "value": "ST_IN_ADC2" },
+    { "name": "S_VOICE_CAP_C SWITCH", "value": "1" },
+    { "name": "S_VOICE_PCM_P SWITCH", "value": "1" }
+  ]
+}

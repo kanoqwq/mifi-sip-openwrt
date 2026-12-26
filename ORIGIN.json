@@ -1,0 +1,75 @@
+{
+  "repository": "https://github.com/kanoqwq/magisk-zte-mu5358-sip-dialer",
+  "commit": "2417a46e797ceb93afb4b4735e05c728820cc18a",
+  "license": "GPL-3.0",
+  "files": {
+    "src/sipserver/message.go": "58d5eba6cd5765b902ba49c913d6e90a44b3da445287d44736571a8edb431f94",
+    "src/sipserver/digest.go": "41526a91816bd8d3f41d9c812f5b0cf35697b7586787f3d12876f84bb2021014",
+    "src/sipserver/rtp.go": "e93c9819c10da8072a0e09b0a79a5bb9ad6d5b7770184e4b4f34b4d05f223d5b",
+    "src/sipserver/echo_cancel.go": "572b4f5a18fa564a516de1871ec66ebc943d999ef712be68c8b4e9ad41d21b62",
+    "src/sipserver/echo_cancel_test.go": "9cd0f6f166e9f75316c9fe59be74f5a2e39e4db889cfd04dc994b4cdb7bfb29c",
+    "src/sipserver/alsa.go": "ab117e5be4d61f2efc8619062e3e8f5a0cb87ca45df89bb7fa49cf62fd6014f0",
+    "src/sipserver/alsa_detect_test.go": "245ab00c575d9f988b774e6074e28f6594f037f2a537d54bada7374bbb0dd961"
+  },
+  "scope": "SIP message, Digest, RTP/G.711 and echo-canceller helpers/tests; no private keys, activation material, Android binaries or device data copied. The reference echo canceller is used only by explicitly enabled profiles, with accepted-PCM reference events and reset handling; mixed-capture hardware validation remains pending. Raw ALSA voice PCM writer and endpoint tests reused by the voice-play child and bounded diagnostic. The production media backend remains gated by an explicitly hardware-validated profile. Endpoint matching was tightened to reject similar or ambiguous names.",
+  "additional_reference": {
+    "repository": "https://github.com/kanoqwq/e5-linux",
+    "commit": "4cf0f011",
+    "file": "openwrt/luci-app-t551m/compile-menu.py",
+    "scope": "Simple PO-to-LMO compiler; no firmware or private assets"
+  },
+  "qr_dependency": {
+    "repository": "https://github.com/skip2/go-qrcode",
+    "commit": "da1b6568686e",
+    "version": "v0.0.0-20200617195104-da1b6568686e",
+    "license": "MIT",
+    "scope": "QR encoder only, vendored source and license; no external QR service"
+  },
+  "webrtc_dependency": {
+    "repository": "https://github.com/pion/webrtc",
+    "version": "v4.2.26",
+    "license": "MIT",
+    "scope": "WebRTC ICE/DTLS-SRTP/SCTP transport only; PCMU over existing exclusive PCM backend; no external STUN/TURN servers. Dependencies are vendored and their licenses are included in THIRD-PARTY-NOTICES."
+  },
+  "frontend_dependencies": {
+    "wavesurfer.js": {
+      "version": "8.0.5",
+      "tarball": "https://registry.npmjs.org/wavesurfer.js/-/wavesurfer.js-8.0.5.tgz",
+      "tarball_sha256": "386400975c6ae54df89f3470c0ae42646d4ef1a28c43765d57aae6e1e3ad403e",
+      "bundle": "wavesurfer.min.js",
+      "bundle_sha256": "ed10038af7cd8d0c242e2034bb0d7509377aa45455f5f207637db7b37542cc07",
+      "bytes": 53371,
+      "repository": {
+        "url": "git+ssh://git@github.com/katspaugh/wavesurfer.js.git",
+        "type": "git"
+      },
+      "license": "BSD-3-Clause"
+    },
+    "webrtc-adapter": {
+      "version": "9.0.6",
+      "tarball": "https://registry.npmjs.org/webrtc-adapter/-/webrtc-adapter-9.0.6.tgz",
+      "tarball_sha256": "361e50645a020ab2f598b5ea740ab81e49db32a22e1c588ecfde36ce874b428e",
+      "bundle": "webrtc-adapter.js",
+      "bundle_sha256": "4c229747115c1545d5c35ab4dd1dce13de30817fc362697f44dc6abe3efa8d17",
+      "bytes": 132500,
+      "repository": {
+        "url": "git+https://github.com/webrtchacks/adapter.git",
+        "type": "git"
+      },
+      "license": "BSD-3-Clause"
+    },
+    "fflate": {
+      "version": "0.8.3",
+      "tarball": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz",
+      "tarball_sha256": "38c2cd824402407b43153c782274aec2ea83ea688e4aa0b743c5f2c305857d92",
+      "bundle": "fflate.js",
+      "bundle_sha256": "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83",
+      "bytes": 33044,
+      "repository": {
+        "url": "git+https://github.com/101arrowz/fflate.git",
+        "type": "git"
+      },
+      "license": "MIT"
+    }
+  }
+}

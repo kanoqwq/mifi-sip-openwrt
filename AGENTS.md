@@ -1,0 +1,12 @@
+# E5 SIP gateway
+
+- GPLv3 compliance is mandatory. Keep the gateway, LuCI panel, and GPL-covered derivatives under the GNU GPL version 3 in `LICENSE`. Never distribute closed-source or proprietary builds, forks, or modifications of GPL-covered code, and never impose further restrictions on the rights GPLv3 grants. Every binary distribution, including APKs and GitHub Releases, must provide the complete Corresponding Source for that exact build from the release or a prominent public link. Include all modifications, build and installation scripts, and any Installation Information required by GPLv3. Preserve copyright and license notices, and honor the separate licenses of third-party components.
+- This independent repository owns the SIP gateway and its LuCI panel. Do not modify E5, MU300, Pro or the private Android reference repository as a shortcut.
+- E5 retains ModemManager as its call-control owner. On Pro, use the existing `mu300.modem` owner, as requested by the user. Never open NR0 or add URC readers; do not relocate control commands onto NR0. Read existing voice snapshots/published events rather than introducing AT polling.
+- Present only Slot 0 (IMEI1) and Slot 1 (IMEI2), across all plugin backends. Do not label these SIM1/SIM2 or adapt/display physical card sources. Keep config sim=0/1 as the compatible modem indices, and pin the selected slot for a call's lifetime.
+- Audio must use an explicit, validated media backend. Existing hostless voice PCM is not proof of an accessible audio stream. Do not answer or originate real calls when media is unavailable.
+- Keep private reference input, credentials, account stores, signing/activation keys, caller numbers, recordings and device logs out of commits and public artifacts. Preserve origin/license attribution.
+- Device deployment, audio routing experiments and actual calls require the user's authorization for that action. Offline tests must not touch hardware.
+- Reuse /home/kano/openwrt-build for build/test output. Use tools/build.py; do not create kernel, SDK or rootfs copies. Tests use loopback sockets and fixture voice snapshots.
+- Commit completed changes frequently as Codex <codex@openai.com>, with command-scoped commit.gpgsign=false. Do not use the user's GPG key or change global Git settings. The GitHub repository and its release artifacts may be public. Pushes and releases require the user's authorization.
+- Do not expose management HTTP outside loopback. LuCI/rpcd authentication protects the installed control panel. Do not log SIP Authorization headers or passwords.

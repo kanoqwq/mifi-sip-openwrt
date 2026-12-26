@@ -1,0 +1,357 @@
+{
+  "format": 1,
+  "source_archive": "MU5358_Android15_kernel(6.6.46).tar.gz",
+  "source_prefix": "bsp_kernel/kernel6.6/unisoc-modules/audio",
+  "license": "GPL-2.0-only",
+  "scope": "Unchanged original GPL audio driver source subset for plugin-only 6.12 port; no firmware blobs, NV, accounts or kernel configuration. Existing source copyright/license notices are retained; the audio root Makefiles identify GPL-2.0-only.",
+  "files": {
+    "sprd/include/sprd-string.h": {
+      "sha256": "382676045cd77e51914020a6e8a42c12e3aa17c4f7dd7e8af3103f26139078dd",
+      "bytes": 2526
+    },
+    "sprd_audio/agdsp_pd/agdsp_pd.c": {
+      "sha256": "f5b6b7d6ea12d453acd2397f244112c345f5de0dc19911db4c2d41dae4c1eabe",
+      "bytes": 23686
+    },
+    "sprd_audio/agdsp_pd/agdsp_pd.h": {
+      "sha256": "bbe96f4e131f8e08ed447e568f7283cdc02fa04aff77f0a88d8d5cd50d4032ee",
+      "bytes": 566
+    },
+    "sprd_audio/audio-misc-base.c": {
+      "sha256": "2def9f28e1558e09242184a8dea5a4adac76730fc5b4c14968bbd947e25cb62d",
+      "bytes": 2552
+    },
+    "sprd_audio/audio-misc.h": {
+      "sha256": "e6b208744e193462458978792b6bb02f336eb0fddd6c57e3180ecb55dc5a10e9",
+      "bytes": 1061
+    },
+    "sprd_audio/audiocpboot/sprd_audcp_boot.c": {
+      "sha256": "fc118eb9c98ccc6d8e00a8bd2566dcc31402c06cf7a466b7607a3deec933ed78",
+      "bytes": 14942
+    },
+    "sprd_audio/audiodspdump/audio_sblock.c": {
+      "sha256": "c014df5c8f7da28f42a024b255d35658587c9e2207c5a0ede7ad6518d9cc8cdc",
+      "bytes": 30331
+    },
+    "sprd_audio/audiodspdump/audio_sblock.h": {
+      "sha256": "c3f691153069816fe24b92e198b52badaeb425f7fe34423c133accf9a507353e",
+      "bytes": 1860
+    },
+    "sprd_audio/audiomem/audio_mem.c": {
+      "sha256": "4d6b09251d57fcb2b1c5a9acd985c5d06a2376bfdcf151cf2d21c69414f69366",
+      "bytes": 35349
+    },
+    "sprd_audio/audiomem/audio_mem.h": {
+      "sha256": "c644b32f28505003de70f16cbfe9c0aaeecd29be1dba7c7362ba52ac43af4fdc",
+      "bytes": 2109
+    },
+    "sprd_audio/audiosipc/audio-sipc.c": {
+      "sha256": "aefa493b373244ac4d6eb76c8a62e76c223b9a7c43a32c73a4cc3744633bd226",
+      "bytes": 24545
+    },
+    "sprd_audio/audiosipc/audio-sipc.h": {
+      "sha256": "773216bbcc9a5b7c0bb5eabbf3f723228e725715491a60050b24ee233ec8c9de",
+      "bytes": 2330
+    },
+    "sprd_audio/audiosipc/audio-smsg.c": {
+      "sha256": "311a9d1705eae75d3260faba70d015db5c6b1e90130dcd76206bf6c393774aac",
+      "bytes": 26045
+    },
+    "sprd_audio/audiosipc/audio-smsg.h": {
+      "sha256": "4d07e2b3db6df6bcfc1a48b908138ea21a0eba43025d8a87ebd1f7b4da36108e",
+      "bytes": 6001
+    },
+    "sprd_audio/hfifo_ap/hfifo_ap.h": {
+      "sha256": "53bee308d573a47cb2068d7b9d95f2708c6c964849e3d72eb008e06eaf2d6428",
+      "bytes": 3704
+    },
+    "sprd_audio/mcdt/mcdt_hw.h": {
+      "sha256": "89b5d93a22ba53a84ca58145ece6e4ced90a94f3aa71342a19c34ab8f1a6eeef",
+      "bytes": 10902
+    },
+    "sprd_audio/mcdt/mcdt_lark_r1p0/mcdt_lark_r1p0.c": {
+      "sha256": "285a9e4fad01bc85ce85eae3b64d2293b9269366a457c6c27a6dc365b3efe747",
+      "bytes": 30546
+    },
+    "sprd_audio/mcdt/mcdt_lark_r1p0/mcdt_lark_r1p0.h": {
+      "sha256": "9873bbfc52f61dc5b2568b97255407292a6226f08c969dce8ef0d5c394888198",
+      "bytes": 87754
+    },
+    "sprd/codec/audio-codec-base.c": {
+      "sha256": "609990d001e6ad94be69951ba2bbc30dd10c4a7bf2052657b0c8cf4009d8d982",
+      "bytes": 2498
+    },
+    "sprd/codec/audio-codec.h": {
+      "sha256": "e10f4ecab4d13a3844eea9606e4a215493119cc3921a074d49196206b7af6423",
+      "bytes": 1390
+    },
+    "sprd/codec/dummy-codec/dummy-codec.c": {
+      "sha256": "88ab5a1dc3a261bbcb5686d629212e117ca52cb94f7d44dc8b1cd3e9f0dbcd5a",
+      "bytes": 2469
+    },
+    "sprd/codec/sprd/ump9650/include/aud_topa_rf.h": {
+      "sha256": "834d46722cc33dcd575af6dde6cece351a0ee6717d44b8c9b730317ccfe52014",
+      "bytes": 12349
+    },
+    "sprd/codec/sprd/ump9650/include/sprd-audio-ump9650.h": {
+      "sha256": "4dbf9c5c21aafe8791bbda2b56c6e1e2bec5655acfa4f097c32e5115c3e8f174",
+      "bytes": 6390
+    },
+    "sprd/codec/sprd/ump9650/sprd-audio-power-dev.c": {
+      "sha256": "fde890ff1aa992d599cd52d16f2e8aed8b9d00af76a32cff2190523bf90617bd",
+      "bytes": 5573
+    },
+    "sprd/codec/sprd/ump9650/sprd-audio-power.c": {
+      "sha256": "51e2f0854a99ccec459604a7bb8fc55d2e3310693c9c2766d76f4c680e53194f",
+      "bytes": 19578
+    },
+    "sprd/codec/sprd/ump9650/sprd-audio-power.h": {
+      "sha256": "a2aa8aaa8f818337fd13bef5375efde4116ff2719149704591431d0f0e054071",
+      "bytes": 1814
+    },
+    "sprd/codec/sprd/ump9650/sprd-codec.c": {
+      "sha256": "163df38b5c414da899ee610e188d35aa3b3a4ae527d17f42733294dc1f3a722a",
+      "bytes": 170503
+    },
+    "sprd/codec/sprd/ump9650/sprd-codec.h": {
+      "sha256": "f7fc678dd37bb666b0e4bc2ad7c1be19df9f8d315556ac0a1ea383c682d9fd12",
+      "bytes": 83067
+    },
+    "sprd/codec/sprd/ump9650/sprd-headset-ump9650.c": {
+      "sha256": "4ae900302c9bb2a44639dde5905911972b69fc8648ca86bd517d6ddbb40f5221",
+      "bytes": 111747
+    },
+    "sprd/codec/sprd/ump9650/sprd-headset-ump9650.h": {
+      "sha256": "30df645594257b1656d0ca4d3dfef8c3231e484e4ff2db7375a9fcb5528bf9c1",
+      "bytes": 8161
+    },
+    "sprd/dai/audio-dai-base.c": {
+      "sha256": "65d7c193e8f128671090b463cf50cabcc743d2052826a1a61d07b99e4a4c754b",
+      "bytes": 1568
+    },
+    "sprd/dai/audio-dai.h": {
+      "sha256": "ba4d365a6675498086f55f7541690aaec710746f47b8fa9d9c8b6730e2958b74",
+      "bytes": 729
+    },
+    "sprd/dai/lark/sprd-be-dai-lark.c": {
+      "sha256": "41fcb30b8ea24a059bcb7266edbacfc7c772e32f0dc8181653c5c31ad3d4e5c1",
+      "bytes": 85838
+    },
+    "sprd/dai/lark/sprd-be-dai-lark.h": {
+      "sha256": "f1130f2c477a9f43d32c05516668d163509086549ea3737d0b5fdd9ce9770cd8",
+      "bytes": 2989
+    },
+    "sprd/dai/lark/sprd-fe-dai-lark.c": {
+      "sha256": "d8b36a94a5382b170ca60d9156f99208ebfe10d4e761280a5fcf85d7559da1af",
+      "bytes": 46312
+    },
+    "sprd/dai/lark/sprd-fe-dai-lark.h": {
+      "sha256": "1254409aecd569e0ab566a6eb11b147a5d29ecfe5990feaab44fab522b9809b0",
+      "bytes": 1602
+    },
+    "sprd/dai/vbc/v4/sprd-fe-dai.c": {
+      "sha256": "4cf23cb26e7ced0ce664d79dcb0cd23229bc315c32fbb80d82e45574436ea309",
+      "bytes": 45001
+    },
+    "sprd/dai/vbc/v4/sprd-fe-dai.h": {
+      "sha256": "2e6edd373c759af15c551684ff1534ca0bac57ed14a41650103e6d6c20a65818",
+      "bytes": 3165
+    },
+    "sprd/dai/vbc/v4/vbc-dai.c": {
+      "sha256": "62bf5de03666b21abc86bd75f7ef4dbf643d248de6d685012ad3122f0fe10b18",
+      "bytes": 412704
+    },
+    "sprd/dai/vbc/v4/vbc-phy-v4.c": {
+      "sha256": "550adca2ca0395ce05e92e683f6cf032715d487c2dc28417832d9ea84d169e0c",
+      "bytes": 48737
+    },
+    "sprd/dai/vbc/v4/vbc-phy-v4.h": {
+      "sha256": "fdd61aae74c0f6d979dcf25fb9bd09664b8fa50a7298f5b81fb14bcc19df2482",
+      "bytes": 51411
+    },
+    "sprd/include/dfm.h": {
+      "sha256": "1739cf5f322324e954b8368efd2f9848b4ba4eb881ae729f9444a16f158b985f",
+      "bytes": 404
+    },
+    "sprd/include/sprd-asoc-card-utils.h": {
+      "sha256": "6c5d3997d2a2497f6cef5c8a9fac110d69b0a84fcf0bf24a98e2c7f4f9aeb5b1",
+      "bytes": 5100
+    },
+    "sprd/include/sprd-asoc-common.h": {
+      "sha256": "a129e7cc08f7e58f990eb82761e054a3b3695bcdbd791095442104fb05709219",
+      "bytes": 2490
+    },
+    "sprd/include/sprd-asoc-debug.h": {
+      "sha256": "d2dbe108797e7e713bbac864a932ec5ba6e7581c6b2e0a166397972aacfc6d6b",
+      "bytes": 650
+    },
+    "sprd/include/sprd-audio-agcp.h": {
+      "sha256": "c728e506a4440d9026f4ff6bc8bc5d40d6af74985389407df32b04a8cc8421d5",
+      "bytes": 6648
+    },
+    "sprd/include/sprd-audio-common.h": {
+      "sha256": "5444622b38a3ef115581440ec85a076395a385b1ff10e15b7f3d0030ea30f2dc",
+      "bytes": 12578
+    },
+    "sprd/include/sprd-audio-pike2.h": {
+      "sha256": "2e932127f143ecbc99d967a0e0fd4eb10614d942dcd2cd828109620044a9aff3",
+      "bytes": 12649
+    },
+    "sprd/include/sprd-audio-sharkl3.h": {
+      "sha256": "0db36d0b9255d1776e8488bfa0b3212057fccbaa2a73189100e5b03114815e6f",
+      "bytes": 14522
+    },
+    "sprd/include/sprd-audio-sharkle.h": {
+      "sha256": "dda2e478a0ba1135dc68f62746266ff030105071ba00e3c6bfd02b03887ff4ea",
+      "bytes": 15001
+    },
+    "sprd/include/sprd-audio.h": {
+      "sha256": "fafeb14f89a406b4181ff7ebb94b33db5ca7c41a9109a7414b244454accb1b82",
+      "bytes": 6713
+    },
+    "sprd/include/sprd-dai.h": {
+      "sha256": "3be5c0402591760266ac870e4c43f38ddfd8619f37fb6d27c1fdb97de6c4a7e8",
+      "bytes": 313
+    },
+    "sprd/include/sprd-i2s.h": {
+      "sha256": "89541c9636022a54dee9c25a5be95986a79f4138e9cf770d1bc463a414088f44",
+      "bytes": 2499
+    },
+    "sprd/include/sprd-tdm.h": {
+      "sha256": "12889c131608473428ddbf7369aecb4e3444af4e94e178f75499824ba1c1375a",
+      "bytes": 1935
+    },
+    "sprd/machine/audio-card-base.c": {
+      "sha256": "d5f679af2f18b864896323bafe0b0ff1a7a1a1d66d56aca08be9252aefc56f41",
+      "bytes": 1200
+    },
+    "sprd/machine/audio-card.h": {
+      "sha256": "62c976ea907446d91336557f8b4b3cef1e9d0c5e8960cafe8a69002d9aa9fe1b",
+      "bytes": 1337
+    },
+    "sprd/machine/common/sprd-asoc-card-utils.c": {
+      "sha256": "2179ddf61a194c916b94d5904d923da29bbde14c0029a56c733a575e3e3b0b5b",
+      "bytes": 25240
+    },
+    "sprd/machine/common/sprd-asoc-common.c": {
+      "sha256": "83fe70c2dd346c80a2cf11b0d23d1a61cda4303173b07fa23bdeb28ec2df490a",
+      "bytes": 5850
+    },
+    "sprd/machine/sprd_card/sprd_card.c": {
+      "sha256": "249eceba87b8b72de3f73e37c0fbd5ecd2a984a8f3e923668012d9830fda8a7d",
+      "bytes": 7164
+    },
+    "sprd/machine/sprd_card/sprd_card.h": {
+      "sha256": "6c2c7c46d9acd20c74d08238736f8f63c3e32a7a5f6c0badbe8e1e72a2c008cf",
+      "bytes": 1121
+    },
+    "sprd/machine/sprd_card/sprd_card_board_controls.c": {
+      "sha256": "733819e87021178f07d050548a5b42727bd49229d653df988846d4d006bbbd4e",
+      "bytes": 16758
+    },
+    "sprd/machine/sprd_card/sprd_card_ext_hooks.c": {
+      "sha256": "1817f137376f01d14050567bf7cb87d7b02d367e08ff64dbed634ed31fe80e16",
+      "bytes": 10859
+    },
+    "sprd/machine/sprd_card/sprd_card_smartamp_boost.c": {
+      "sha256": "99fcc80bf5b5183e46fdcfe1040835f3e8f57d668a149e49cba83455a784574b",
+      "bytes": 3913
+    },
+    "sprd/machine/sprd_card/sprd_card_zte_ext_iic_pa_hook.c": {
+      "sha256": "2472203484d4f29791bcc131108cac7803af19839994238a843341b909a1f101",
+      "bytes": 6444
+    },
+    "sprd/platform/audio-platform-base.c": {
+      "sha256": "13d98ebfed11fb5cc8a0abe191e9503163e6e78e893f73cd059c16e2d0b921df",
+      "bytes": 1704
+    },
+    "sprd/platform/audio-platform.h": {
+      "sha256": "fa513fd4890871cf96fd7f859777b091b33e401761f5580185cdcadba73820ad",
+      "bytes": 634
+    },
+    "sprd/platform/compr_2stage_dma/sprd-compr-2stage-dma.c": {
+      "sha256": "3681fa1b3627d70c3b20a38ffde2e4d94cbcbfe23249c7a77a8ed99491ca9a05",
+      "bytes": 64787
+    },
+    "sprd/platform/compr_2stage_dma/sprd-compr.h": {
+      "sha256": "ceda4e31a6982110b20858f4ed05d1c16025d7e628fdbfc2f5ba52ae85023830",
+      "bytes": 2247
+    },
+    "sprd/platform/deepbuffer/sprd-deepbuffer.c": {
+      "sha256": "71e9bf494be6742eef055807597fcfc3e1b125999ef6a6b644e1bf91b727744c",
+      "bytes": 28422
+    },
+    "sprd/platform/deepbuffer/sprd-deepbuffer.h": {
+      "sha256": "d665e1740a28158d3d919685b6d5e03a1a0af53fa26a53427b93f63ddc0df22e",
+      "bytes": 1286
+    },
+    "sprd/platform/dmaengine_pcm/sprd-dmaengine-pcm.c": {
+      "sha256": "3b1f98a97a9c511221fe53d8a3934c6e14ca6e194503023910060d21b9f48018",
+      "bytes": 56819
+    },
+    "sprd/platform/dmaengine_pcm/sprd-dmaengine-pcm.h": {
+      "sha256": "9854c5c2a15780360d12f29167c468c95b56cb3989937e2a26a65fa4bd584fd6",
+      "bytes": 2211
+    },
+    "sprd/platform/dmaengine_pcm_lark_normal/sprd-dmaengine-pcm-lark-normal.c": {
+      "sha256": "4fb8d76111f62c922202ff3e25345a3237be88507fd004db2a00ec49f8d09a93",
+      "bytes": 65629
+    },
+    "sprd/platform/include/sprd_audio_dma.h": {
+      "sha256": "efb29e04c072288553efb6175314e2c129c0cf95c4e9e6bf7ff9ff91979327b7",
+      "bytes": 572
+    },
+    "sprd/platform/platform_routing/sprd-platform-pcm-routing-lark.c": {
+      "sha256": "ff79175e35a16df3dc557d4c6e58ae7fc6cf22b88d48e569cb8131a429e61c7c",
+      "bytes": 56350
+    },
+    "sprd/platform/platform_routing/sprd-platform-pcm-routing-lark.h": {
+      "sha256": "df72270f8e0c7a040c8abc9432f92d4970d5d5f276f225d5c3adab20d886cfb6",
+      "bytes": 3346
+    },
+    "sprd/platform/platform_routing/sprd-platform-pcm-routing.c": {
+      "sha256": "289d46f96f33d1b1a7637286a9c02b9a67fdfe9c48e7147a1e5dd09133ca7221",
+      "bytes": 45433
+    },
+    "sprd/platform/platform_routing/sprd-platform-pcm-routing.h": {
+      "sha256": "499f216f96dd1f20fefbf3997429476fb887c51b0948f7486eda0da861076ead",
+      "bytes": 2822
+    },
+    "sprd_audio/aaudio/sprd_aaudio.h": {
+      "sha256": "49e8342720a3177260ea8557f1fbd423de3b823826dd6c8dfbd6d8551cd85541",
+      "bytes": 990
+    },
+    "sprd_audio/audio_module_kctr/audio_module_kctr.c": {
+      "sha256": "8cbe979cfa02fe46945b6fec523c73214c1c066c8e30d90a5f31eaa51a7c6812",
+      "bytes": 151122
+    },
+    "sprd_audio/audio_module_kctr/audio_module_kctr.h": {
+      "sha256": "4b06737caf636f88c60619d27a791687faa52287002e4d3c5ea507e12096f6b6",
+      "bytes": 25600
+    },
+    "sprd_audio/audio_module_kctr/audio_module_kctr_phy.c": {
+      "sha256": "5edb4a45682ccfd29f2b7bd3e54a203f7deaef6da57bea7bbdb540c187bd94b0",
+      "bytes": 25010
+    },
+    "sprd_audio/audiocpboot/sprd_audcp_boot.h": {
+      "sha256": "ecf8a2628c29fc410edd41d88821ad58ddb605dd580fa24c87cdc16439418392",
+      "bytes": 297
+    },
+    "sprd_audio/hfifo_ap/hfifo_ap.c": {
+      "sha256": "1a5ec30b1042fffeb049a6c9e98ebef8c785fae1fde8e5744ff370f0c5bb51fe",
+      "bytes": 38052
+    },
+    "sprd_audio/hfifo_ap/hfifo_ap_ctl_r1p0.h": {
+      "sha256": "9216d10b3433259337c815ea1158f45ef8a0bc70bb1aa215c4d939a3543a4329",
+      "bytes": 43299
+    },
+    "sprd_audio/hfifo_ap/hfifo_ap_ctl_r1p1.h": {
+      "sha256": "3e77a1dede8a152738d66af5d9f8b5e33dd75df065c7d4e295e22ccea68a1b5d",
+      "bytes": 35258
+    },
+    "sprd_audio/usb_offload/sprd_audio_usb_offload.h": {
+      "sha256": "2c9e61f0f718c839f73fa7cbce1f0e1ebf9ded65c6c8483996de393134cd8796",
+      "bytes": 3907
+    }
+  }
+}

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.lmo binary
+*.png binary
+native/mu300-audio/vendor/** -text -whitespace
+native/pro-audio/vendor/sprd/** -text -whitespace
+native/pro-audio/vendor/sprd_audio/** -text -whitespace

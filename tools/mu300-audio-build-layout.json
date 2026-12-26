@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "volume": "mu300-mainline-clean-tf-7-2",
+  "image": "mu300-mainline-build:latest",
+  "profiles": {
+    "7.2": {"source": "/src/linux-7.2.8", "objects": "/src/out-7.2.8", "artifact": "{workspace}/kernels/mu300-7.2.8"},
+    "6.18": {"source": "/src/linux-6.18.54", "objects": "/src/out-6.18.54", "artifact": "{workspace}/kernels/mu300-6.18.54"}
+  }
+}

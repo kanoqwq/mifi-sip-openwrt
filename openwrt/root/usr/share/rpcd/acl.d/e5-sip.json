@@ -1,0 +1,65 @@
+{
+  "luci-app-e5-sip": {
+    "description": "Manage the E5 SIP gateway",
+    "read": {
+      "ubus": {
+        "e5-sip": [
+          "status",
+          "incoming_events",
+          "config",
+          "addresses",
+          "mailbox_list",
+          "mailbox_audio",
+          "greeting_audio",
+          "recordings_list",
+          "recordings_audio",
+          "api_status",
+          "api_keys",
+          "contacts_list",
+          "contacts_lookup",
+          "history_list"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "e5-sip": [
+          "save",
+          "account",
+          "delete",
+          "service",
+          "provision",
+          "revoke",
+          "rotate",
+          "web_offer",
+          "web_close",
+          "incoming_reject",
+          "incoming_prepare",
+          "incoming_take",
+          "mailbox_save",
+          "mailbox_edit",
+          "mailbox_delete",
+          "greeting_start",
+          "greeting_chunk",
+          "greeting_cancel",
+          "greeting_delete",
+          "recordings_start",
+          "recordings_stop",
+          "recordings_edit",
+          "recordings_delete",
+          "api_settings",
+          "api_key_create",
+          "api_key_edit",
+          "api_key_update",
+          "api_key_rotate",
+          "api_key_delete",
+          "recordings_save",
+          "contacts_save",
+          "contacts_delete",
+          "history_delete",
+          "history_clear"
+        ]
+      }
+    }
+  }
+}

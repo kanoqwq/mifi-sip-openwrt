@@ -1,0 +1,2150 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "E5 SIP Open API",
+    "version": "1.0.0",
+    "description": "Scoped API for applications and AI. Management of API keys is available only through authenticated LuCI/rpcd. API is disabled by default. Logical slot 0 = IMEI1; slot 1 = IMEI2. All public requests require existing device HTTPS and Authorization: Bearer. No modem/NR0 polling or alternate AT control channel is added."
+  },
+  "servers": [
+    {
+      "url": "/cgi-bin/e5-sip-api"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1": {
+      "get": {
+        "operationId": "get_v1",
+        "summary": "Discover API version",
+        "description": "",
+        "x-permissions": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "get_v1_openapi_json",
+        "summary": "Read this OpenAPI schema",
+        "description": "",
+        "x-permissions": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "operationId": "get_v1_status",
+        "summary": "Read service readiness and permitted state",
+        "description": "",
+        "x-permissions": [
+          "status.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls": {
+      "get": {
+        "operationId": "get_v1_calls",
+        "summary": "Read native and bridge calls for allowed logical slots",
+        "description": "",
+        "x-permissions": [
+          "calls.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sms": {
+      "get": {
+        "operationId": "get_v1_sms",
+        "summary": "Read the native SMS inbox from allowed slots",
+        "description": "",
+        "x-permissions": [
+          "sms.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SMS"
+                      }
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_v1_sms",
+        "summary": "Submit an SMS exactly once within the retained request window",
+        "description": "Send UTF-8 text, including newlines. request_id is scoped to the API key. A pending or uncertain operation is never automatically resubmitted. Completed intents are retained for seven days; uncertain intents are retained until reviewed. Up to 16 pending and 4096 stored operations per device.",
+        "x-permissions": [
+          "sms.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendSMS"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operations/{id}": {
+      "get": {
+        "operationId": "get_v1_operations_id",
+        "summary": "Read an operation belonging to this key",
+        "description": "Requires the original action permission and allowed slot. An uncertain result must be reconciled with device state before a new request ID is used.",
+        "x-permissions": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/media/sessions": {
+      "post": {
+        "operationId": "post_v1_media_sessions",
+        "summary": "Prepare encrypted WebRTC audio for an API call",
+        "description": "Offer one PCMU/8000 mono audio track and one ordered data channel named e5sip-control. Complete ICE/DTLS, send audio (silence is sufficient), and wait for media.ready before call actions. No cellular call starts during setup. LAN IPv4 only. Unconnected sessions close after 30 seconds; session lifetime is at most two hours or the key expiry, whichever comes first.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaOffer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/media/sessions/{id}": {
+      "delete": {
+        "operationId": "delete_v1_media_sessions_id",
+        "summary": "Close this key media session and its owned call",
+        "description": "",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/calls/dial": {
+      "post": {
+        "operationId": "post_v1_calls_dial",
+        "summary": "Execute dial on this key media session",
+        "description": "Requires a ready media session and a unique request_id. record_start and record_stop additionally require recordings.write. The native modem owner, slot pin and exclusive media arbiter are reused. Calls owned by other sessions, SIP clients or voicemail cannot be hijacked.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/dial"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/answer": {
+      "post": {
+        "operationId": "post_v1_calls_answer",
+        "summary": "Execute answer on this key media session",
+        "description": "Requires a ready media session and a unique request_id. record_start and record_stop additionally require recordings.write. The native modem owner, slot pin and exclusive media arbiter are reused. Calls owned by other sessions, SIP clients or voicemail cannot be hijacked.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/answer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/hangup": {
+      "post": {
+        "operationId": "post_v1_calls_hangup",
+        "summary": "Execute hangup on this key media session",
+        "description": "Requires a ready media session and a unique request_id. record_start and record_stop additionally require recordings.write. The native modem owner, slot pin and exclusive media arbiter are reused. Calls owned by other sessions, SIP clients or voicemail cannot be hijacked.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hangup"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/dtmf": {
+      "post": {
+        "operationId": "post_v1_calls_dtmf",
+        "summary": "Execute dtmf on this key media session",
+        "description": "Requires a ready media session and a unique request_id. record_start and record_stop additionally require recordings.write. The native modem owner, slot pin and exclusive media arbiter are reused. Calls owned by other sessions, SIP clients or voicemail cannot be hijacked.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/dtmf"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/record_start": {
+      "post": {
+        "operationId": "post_v1_calls_record_start",
+        "summary": "Execute record_start on this key media session",
+        "description": "Requires a ready media session and a unique request_id. record_start and record_stop additionally require recordings.write. The native modem owner, slot pin and exclusive media arbiter are reused. Calls owned by other sessions, SIP clients or voicemail cannot be hijacked.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/record_start"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calls/record_stop": {
+      "post": {
+        "operationId": "post_v1_calls_record_stop",
+        "summary": "Execute record_stop on this key media session",
+        "description": "Requires a ready media session and a unique request_id. record_start and record_stop additionally require recordings.write. The native modem owner, slot pin and exclusive media arbiter are reused. Calls owned by other sessions, SIP clients or voicemail cannot be hijacked.",
+        "x-permissions": [
+          "calls.write"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted by the gateway; inspect the operation result. Not carrier delivery or connected-call confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/record_stop"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mailbox/settings": {
+      "get": {
+        "operationId": "get_v1_mailbox_settings",
+        "summary": "Read settings for allowed slots",
+        "description": "",
+        "x-permissions": [
+          "mailbox.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slots": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/SlotSettings"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mailbox/settings/{slot}": {
+      "put": {
+        "operationId": "put_v1_mailbox_settings_slot",
+        "summary": "Replace settings for one allowed slot",
+        "description": "Other slots are preserved. Setting enabled=true allows automatic answering and carrier call charges. greeting_delay_ms is the delay after answering; delay is the ringing delay in seconds.",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlotSettings"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+            }
+          }
+        ]
+      }
+    },
+    "/v1/mailbox/messages": {
+      "get": {
+        "operationId": "get_v1_mailbox_messages",
+        "summary": "List mailbox/messages in allowed slots",
+        "description": "",
+        "x-permissions": [
+          "mailbox.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        ]
+      }
+    },
+    "/v1/mailbox/messages/{id}": {
+      "get": {
+        "operationId": "get_v1_mailbox_messages_id",
+        "summary": "Read private recording metadata",
+        "description": "",
+        "x-permissions": [
+          "mailbox.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_v1_mailbox_messages_id",
+        "summary": "Edit title, notes or read state",
+        "description": "Only granted slots can be modified. Returns the entry if the key also has the matching read permission; write-only keys receive {ok:true} without existing private fields.",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Entry"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_v1_mailbox_messages_id",
+        "summary": "Delete a saved recording and its metadata",
+        "description": "An actively recorded file cannot be deleted.",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/mailbox/messages/{id}/audio": {
+      "get": {
+        "operationId": "get_v1_mailbox_messages_id_audio",
+        "summary": "Download private PCM WAV audio",
+        "description": "",
+        "x-permissions": [
+          "mailbox.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/recordings": {
+      "get": {
+        "operationId": "get_v1_recordings",
+        "summary": "List recordings in allowed slots",
+        "description": "",
+        "x-permissions": [
+          "recordings.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        ]
+      }
+    },
+    "/v1/recordings/{id}": {
+      "get": {
+        "operationId": "get_v1_recordings_id",
+        "summary": "Read private recording metadata",
+        "description": "",
+        "x-permissions": [
+          "recordings.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_v1_recordings_id",
+        "summary": "Edit title, notes or read state",
+        "description": "Only granted slots can be modified. Returns the entry if the key also has the matching read permission; write-only keys receive {ok:true} without existing private fields.",
+        "x-permissions": [
+          "recordings.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Entry"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_v1_recordings_id",
+        "summary": "Delete a saved recording and its metadata",
+        "description": "An actively recorded file cannot be deleted.",
+        "x-permissions": [
+          "recordings.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/recordings/{id}/audio": {
+      "get": {
+        "operationId": "get_v1_recordings_id_audio",
+        "summary": "Download private PCM WAV audio",
+        "description": "",
+        "x-permissions": [
+          "recordings.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/mailbox/greetings/{slot}": {
+      "get": {
+        "operationId": "get_v1_mailbox_greetings_slot",
+        "summary": "Download the unchanged original greeting, or the legacy/default WAV",
+        "description": "",
+        "x-permissions": [
+          "mailbox.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_v1_mailbox_greetings_slot",
+        "summary": "Restore the default beep",
+        "description": "",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+            }
+          }
+        ]
+      }
+    },
+    "/v1/mailbox/greetings/{slot}/uploads": {
+      "post": {
+        "operationId": "post_v1_mailbox_greetings_slot_uploads",
+        "summary": "Start an ordered greeting upload",
+        "description": "Upload is bound to this key revision and slot. At most four concurrent greeting uploads are allowed. Upload tokens expire after 15 minutes.",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{32}$"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "slot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+            }
+          }
+        ]
+      }
+    },
+    "/v1/mailbox/uploads/{id}": {
+      "patch": {
+        "operationId": "patch_v1_mailbox_uploads_id",
+        "summary": "Append a greeting chunk and optionally commit atomically",
+        "description": "Use up to 24576 decoded bytes per chunk with the exact acknowledged offset. final=true validates and atomically replaces the greeting. Input is a nonempty PCM16 mono 8000 Hz WAV or a ZIP_STORED bundle containing exactly call.wav (that PCM), source (unchanged original, at most 10 MiB), and meta.json ({\"version\":1,\"mime\":\"audio/wav\"} or another audio/* MIME). The phone copy has no fixed duration cap; the WAV and bundle are bounded by the 64 MiB mailbox quota and available storage. The Python helper creates this bundle. A failed upload does not replace the existing greeting. No server-side transcoder or file extraction is used.",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "offset": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GreetingChunk"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "delete_v1_mailbox_uploads_id",
+        "summary": "Cancel this key upload",
+        "description": "",
+        "x-permissions": [
+          "mailbox.write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "operationId": "get_v1_events",
+        "summary": "Subscribe to live events with SSE",
+        "description": "text/event-stream, not a JSON array. One stream per key, two per device. Scope and slot filtering also apply to live and replayed events. Retry with last_event_id, never with a key in the URL. Streams intentionally reconnect after 40 seconds to fit stock CGI limits; one idle keepalive comment is sent at 25 seconds. A 512-event RAM ring supports same-process replay. Service restart or a lost cursor emits reset; fetch current state/inbox to resync. Revocation/expiry closes the stream immediately, without waiting for a keepalive.",
+        "x-permissions": [
+          "events.read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "event: sms.received\nid: INSTANCE:42\ndata: {\"id\":\"INSTANCE:42\",\"type\":\"sms.received\",\"slot\":1,\"data\":{\"id\":123,\"card\":1,\"number\":\"10086\",\"text\":\"example\"}}\n\n"
+              }
+            }
+          },
+          "default": {
+            "description": "Error. Codes include unauthorized, forbidden, request_id_conflict, invalid_request, call_busy and rate_limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "last_event_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Create a key in LuCI > Services > SIP gateway > Open API. Full secrets are shown only once. Store outside model prompts and logs. Never use a LuCI administrator password as an API key."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Ok": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "SlotSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "delay": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 55,
+            "description": "Seconds of ringing before answering. Must be at least 5 less than ring_budget."
+          },
+          "ring_budget": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 60
+          },
+          "max_seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 600
+          },
+          "greeting_delay_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 500
+          },
+          "greeting_mix_percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 5,
+            "description": "Greeting amplitude mixed into saved voicemail as a percent. Zero excludes the prompt; caller playback is unchanged."
+          },
+          "whitelist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 64,
+            "default": [],
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^\\+?[0-9*?]{1,63}$"
+            },
+            "description": "Caller numbers that bypass voicemail. Whole-number glob match: * is any digits, ? is one digit. Explicit international prefixes are preserved. Missing or null means an empty whitelist."
+          }
+        },
+        "required": [
+          "enabled",
+          "delay",
+          "ring_budget",
+          "max_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "SMS": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "card": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+          },
+          "number": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "card",
+          "number",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "SendSMS": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "slot": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "request_id",
+          "slot",
+          "number",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "MediaOffer": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+          },
+          "sdp": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 98304
+          }
+        },
+        "required": [
+          "slot",
+          "sdp"
+        ],
+        "additionalProperties": false
+      },
+      "MediaAnswer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "sdp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sdp"
+        ],
+        "additionalProperties": false
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "complete",
+              "failed",
+              "uncertain"
+            ]
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {},
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "slot",
+          "state"
+        ]
+      },
+      "Entry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "slot": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "saved",
+              "interrupted",
+              "error"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "EntryUpdate": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "GreetingChunk": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "maxLength": 32768
+          },
+          "final": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "offset",
+          "data",
+          "final"
+        ],
+        "additionalProperties": false
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Logical modem slot: 0 = IMEI1, 1 = IMEI2. Never a physical card-source selector."
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {}
+        }
+      },
+      "Snapshot": {
+        "type": "object",
+        "description": "Includes only the current key capabilities, allowed slots and permitted service/call snapshots. calls[].calls[].id identifies a native incoming call; calls[].call.id identifies an API/WebRTC-owned bridge call."
+      },
+      "Page": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "dial": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "answer: native incoming ID. hangup/dtmf/record_start: owned bridge ID returned in operation.result.id. record_stop: recording ID returned in operation.result.recording."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "tone": {
+            "type": "string",
+            "pattern": "^[0-9A-D*#]$"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "answer": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "answer: native incoming ID. hangup/dtmf/record_start/record_stop: owned bridge call ID from operation.result.id. The recording file ID is only for recording CRUD/downloads."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "tone": {
+            "type": "string",
+            "pattern": "^[0-9A-D*#]$"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "hangup": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "answer: native incoming ID. hangup/dtmf/record_start/record_stop: owned bridge call ID from operation.result.id. The recording file ID is only for recording CRUD/downloads."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "tone": {
+            "type": "string",
+            "pattern": "^[0-9A-D*#]$"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "dtmf": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "answer: native incoming ID. hangup/dtmf/record_start/record_stop: owned bridge call ID from operation.result.id. The recording file ID is only for recording CRUD/downloads."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "tone": {
+            "type": "string",
+            "pattern": "^[0-9A-D*#]$"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "id",
+          "tone"
+        ],
+        "additionalProperties": false
+      },
+      "record_start": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "answer: native incoming ID. hangup/dtmf/record_start/record_stop: owned bridge call ID from operation.result.id. The recording file ID is only for recording CRUD/downloads."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "tone": {
+            "type": "string",
+            "pattern": "^[0-9A-D*#]$"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "record_stop": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+            "description": "New ID for a new intent. Retrying an intent must keep this ID and content. Required in JSON because stock CGI does not forward arbitrary headers."
+          },
+          "session_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "answer: native incoming ID. hangup/dtmf/record_start/record_stop: owned bridge call ID from operation.result.id. The recording file ID is only for recording CRUD/downloads."
+          },
+          "number": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{3,20}$"
+          },
+          "tone": {
+            "type": "string",
+            "pattern": "^[0-9A-D*#]$"
+          }
+        },
+        "required": [
+          "request_id",
+          "session_id",
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "x-events": {
+    "ready": "Connection snapshot and resync flag. No persistent event ID.",
+    "reset": "History is unavailable; retrieve current state and inbox.",
+    "reconnect": "Normal bounded-stream end; reconnect with the last event ID.",
+    "revoked": "Key disabled, rotated, deleted, API disabled, or key expired; stop reconnecting with the old key.",
+    "calls.changed": "Per-slot native and bridge state; calls.read required.",
+    "sms.received": "Native inbox arrival, not historical replay; sms.read required.",
+    "operation.completed": "Only operations belonging to this key; original write permission required.",
+    "mailbox.recording.started": "Voicemail recording prepared.",
+    "mailbox.recording.finished": "Recording finalized; inspect entry state, which can also be error/interrupted.",
+    "mailbox.message.updated": "Message title, notes or read state changed.",
+    "mailbox.message.deleted": "Saved message removed.",
+    "mailbox.settings.changed": "One logical slot settings changed.",
+    "mailbox.greeting.changed": "Greeting replaced or restored.",
+    "recordings.recording.started": "Manual call recording started.",
+    "recordings.recording.finished": "Manual call recording finalized.",
+    "recordings.message.updated": "Call recording metadata changed.",
+    "recordings.message.deleted": "Call recording removed."
+  }
+}

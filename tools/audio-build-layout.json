@@ -1,0 +1,5 @@
+{
+  "format": 1,
+  "source": "{workspace}/sources/u30pro-linux-6.12.94",
+  "objects": "{workspace}/objects/u30pro/release"
+}
