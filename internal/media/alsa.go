@@ -52,7 +52,6 @@ type ALSA struct {
 	Tap                                func(slot int, uplink bool, pcm []int16) // nonblocking private call-recording observer
 	Pro                                bool
 	MU300                              bool
-	AllowUnvalidated                   bool // Explicit development invocation, never default.
 	ProfilePath, Listen                string
 	BoardPath, ModelPath               string
 	NativeStatusPath, NativeRoutesPath string
@@ -82,8 +81,8 @@ func (a *ALSA) profile() (Profile, error) {
 	if d.Decode(new(any)) != io.EOF {
 		return p, errors.New("invalid_media_profile")
 	}
-	if p.Version != 1 || (!p.Validated && !a.AllowUnvalidated) || strings.TrimSpace(p.Evidence) == "" {
-		return p, errors.New("media_profile_not_validated")
+	if p.Version != 1 {
+		return p, errors.New("invalid_media_profile")
 	}
 	boardPath := a.BoardPath
 	if boardPath == "" {

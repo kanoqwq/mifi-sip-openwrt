@@ -59,7 +59,6 @@ func proBridgeFixture(t *testing.T) (*alsaBridge, string, string) {
 	b, state, events := bridgeFixture(t)
 	a := b.owner
 	a.Pro = true
-	a.AllowUnvalidated = true
 	a.ProReady = func() error { return nil }
 	profile, err := os.ReadFile("../../openwrt/root/usr/share/e5-sip/media/u30pro.json")
 	if err != nil {
@@ -124,24 +123,17 @@ func TestProMediaStartsMainPathAndRestoresItWithoutE5ProfileReplay(t *testing.T)
 	}
 }
 
-func TestProProfileNeedsExplicitTrialAndCannotCrossIntoE5(t *testing.T) {
+func TestF50ProProfileNeedsNoTrialAndCannotCrossIntoE5(t *testing.T) {
 	b, _, _ := bridgeFixture(t)
 	a := b.owner
-	raw, _ := os.ReadFile("../../openwrt/root/usr/share/e5-sip/media/u30pro.json")
-	// The shipped U30 Pro default is now accepted, but a custom/unvalidated
-	// profile must still require the explicit trial flag.
-	var profile map[string]any
-	_ = json.Unmarshal(raw, &profile)
-	profile["validated"] = false
-	raw, _ = json.Marshal(profile)
+	raw, err := os.ReadFile("../../openwrt/root/usr/share/e5-sip/media/f50pro.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	os.WriteFile(a.ProfilePath, raw, 0600)
-	os.WriteFile(a.ModelPath, []byte("u30pro"), 0600)
+	os.WriteFile(a.ModelPath, []byte("f50pro"), 0600)
 	os.WriteFile(a.BoardPath, []byte("sprd,ums9632\x00"), 0600)
 	a.Pro = true
-	if _, err := a.profile(); err == nil {
-		t.Fatal("unvalidated profile enabled without a trial")
-	}
-	a.AllowUnvalidated = true
 	if _, err := a.profile(); err != nil {
 		t.Fatal(err)
 	}

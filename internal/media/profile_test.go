@@ -30,11 +30,17 @@ func TestProfileCannotCrossModelsWithSameSoCCompatible(t *testing.T) {
 	}
 	os.WriteFile(a.ModelPath, []byte("yuanhang41s"), 0600)
 	p.Validated = false
+	p.Evidence = ""
 	save()
-	if _, err := a.profile(); err == nil {
-		t.Fatal("unvalidated profile accepted")
+	if _, err := a.profile(); err != nil {
+		t.Fatal("acceptance metadata blocked a compatible profile", err)
 	}
-	p.Validated = true
+	p.Version = 2
+	save()
+	if _, err := a.profile(); err == nil || err.Error() != "invalid_media_profile" {
+		t.Fatal("unsupported profile version accepted", err)
+	}
+	p.Version = 1
 	p.Routes[0].Value = "VOICE_PCM_PLAY_UPLINK_MIX"
 	save()
 	if _, err := a.profile(); err == nil {

@@ -36,8 +36,8 @@ func initE5ProfileFrom(dir, modelPath, boardPath, profilesDir string) error {
 		return err
 	}
 	var profile media.Profile
-	if json.Unmarshal(raw, &profile) != nil || profile.Version != 1 || !profile.Validated ||
-		profile.Backend != "e5" || profile.Model != name || strings.TrimSpace(profile.Evidence) == "" || profile.Compatible == "" {
+	if json.Unmarshal(raw, &profile) != nil || profile.Version != 1 ||
+		profile.Backend != "e5" || profile.Model != name || profile.Compatible == "" {
 		return errors.New("invalid_e5_media_template")
 	}
 	board, err := os.ReadFile(boardPath)

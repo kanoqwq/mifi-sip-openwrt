@@ -55,6 +55,7 @@ func TestE5ProfileInitialization(t *testing.T) {
 				}
 				if scenario == "unvalidated" {
 					p["validated"] = false
+					delete(p, "evidence")
 				} else {
 					p["model"] = "yuanhang41s"
 				}
@@ -83,7 +84,7 @@ func TestE5ProfileInitialization(t *testing.T) {
 			} else {
 				initErr = initialize()
 			}
-			wantError := scenario == "wrong-board" || scenario == "similar-board" || scenario == "unvalidated" || scenario == "wrong-template-model"
+			wantError := scenario == "wrong-board" || scenario == "similar-board" || scenario == "wrong-template-model"
 			if (initErr != nil) != wantError {
 				t.Fatalf("initialization error: %v", initErr)
 			}
@@ -97,7 +98,7 @@ func TestE5ProfileInitialization(t *testing.T) {
 					t.Fatal("existing profile changed")
 				}
 			} else {
-				if readErr != nil || string(actual) != string(template) {
+				if readErr != nil || string(actual) != string(raw) {
 					t.Fatal("incomplete or wrong installed template")
 				}
 				info, err := os.Stat(filepath.Join(dir, "media.json"))

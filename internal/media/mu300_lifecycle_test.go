@@ -16,7 +16,6 @@ func TestMU300SceneReplaysClockAndRestoresHoldLast(t *testing.T) {
 	b, state, events := bridgeFixture(t)
 	a := b.owner
 	a.MU300 = true
-	a.AllowUnvalidated = true
 	a.MU300Ready = func() error { return nil }
 	profile := MU300Profile("f50")
 	writeFixtureJSON(t, a.ProfilePath, profile)
@@ -97,19 +96,15 @@ signal.signal(signal.SIGTERM,lambda *_:sys.exit(0));print('E5-SIP-PRO-MAIN-VOICE
 	}
 }
 
-func TestMU300ProfileDoesNotBypassTrialOrBoardAndGeometryChecks(t *testing.T) {
+func TestMU300ProfileStillChecksBoardAndGeometry(t *testing.T) {
 	b, _, _ := bridgeFixture(t)
 	a := b.owner
 	a.MU300 = true
 	p := MU300Profile("f50")
-	p.Validated = false // A deliberately unvalidated override still requires trial mode.
+	p.Validated = false
 	writeFixtureJSON(t, a.ProfilePath, p)
 	os.WriteFile(a.ModelPath, []byte("f50"), 0600)
 	os.WriteFile(a.BoardPath, []byte("sprd,ums9620\x00"), 0600)
-	if _, err := a.profile(); err == nil {
-		t.Fatal("trial profile enabled by default")
-	}
-	a.AllowUnvalidated = true
 	if _, err := a.profile(); err != nil {
 		t.Fatal(err)
 	}
