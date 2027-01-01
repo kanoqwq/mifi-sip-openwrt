@@ -224,3 +224,38 @@ func TestALSACancelWhileRecorderHasNoFramesReapsBothChildren(t *testing.T) {
 		}
 	}
 }
+
+func TestALSAWidebandFallbackReappliesNativeProfilesBeforeNarrowStart(t *testing.T) {
+	b, _, events := bridgeFixture(t)
+	b.SetWideband(true)
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.owner.captureCommand = func(ctx context.Context) (*exec.Cmd, error) {
+		return exec.CommandContext(ctx, python, "-c", `import os, sys, threading, pathlib
+for attempt in range(2):
+ print('E5-SIP-VOICE-CAPTURE-PREPARED', flush=True)
+ if sys.stdin.buffer.read(1) != bytes([1]): sys.exit(1)
+pathlib.Path(os.environ['E5_FIXTURE_CAPTURE_STARTED']).write_text('started')
+print('8000', flush=True)
+sys.stdout.buffer.write(bytes(640))
+sys.stdout.buffer.flush()
+threading.Event().wait(60)
+`), nil
+	}
+	writes := 0
+	b.owner.nativeControlReapply = func(ctx context.Context, card, name, value string) (string, error) {
+		if _, err := os.Stat(os.Getenv("E5_FIXTURE_CAPTURE_STARTED")); writes < 8 && !os.IsNotExist(err) {
+			t.Error("8 kHz worker started before native DSP parameters were replayed")
+		}
+		writes++
+		return fixtureNativeControl(ctx, card, name, value)
+	}
+	if err := b.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b.CaptureRate() != 8000 || b.SampleRate() != 16000 || writes != 8 {
+		t.Fatal("fallback changed the media stream or skipped the DSP replay", b.CaptureRate(), b.SampleRate(), writes, nativeEvents(t, events))
+	}
+}

@@ -51,7 +51,7 @@ func (s *Store) BeginAt(slot int, number string, maxSeconds, rate int, extraByte
 	}
 	base := int64(maxSeconds) * int64(rate*2)
 	if extraBytes > maxMailboxAudioBytes-base {
-		return nil, errors.New("invalid_recording")
+		return nil, errors.New("mailbox_quota_exceeded")
 	}
 	max := base + extraBytes
 	rows, err := s.listLocked()

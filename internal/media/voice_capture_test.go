@@ -122,26 +122,45 @@ type rejectedStartCapture struct{ captureFixture }
 
 func (*rejectedStartCapture) Start() error { return errors.New("unsupported PCM start") }
 
-func TestWidebandCaptureFallsBackOnConfigureOrStart(t *testing.T) {
-	for _, atOpen := range []bool{true, false} {
-		var out bytes.Buffer
-		var opened []int
-		rejected, narrow := &rejectedStartCapture{}, &captureFixture{}
-		err := runVoiceCaptureAt(bytes.NewReader([]byte{1}), &out, 16000, func(rate int) (voicePCMReader, error) {
-			opened = append(opened, rate)
-			if rate == 8000 {
-				return narrow, nil
+type rejectedReadCapture struct{ captureFixture }
+
+func (*rejectedReadCapture) Read([]int16) (int, error) {
+	return 0, errors.New("unsupported PCM transfer")
+}
+
+func TestWidebandCaptureFallsBackOnConfigureStartOrFirstRead(t *testing.T) {
+	for _, stage := range []string{"configure", "start", "first read"} {
+		t.Run(stage, func(t *testing.T) {
+			var out bytes.Buffer
+			var opened []int
+			rejectedStart := &rejectedStartCapture{}
+			rejectedRead := &rejectedReadCapture{}
+			narrow := &captureFixture{}
+			command := []byte{1, 1}
+			prefix := voiceCaptureReady + "\n" + voiceCaptureReady + "\n8000\n"
+			if stage == "configure" {
+				command = command[:1]
+				prefix = voiceCaptureReady + "\n8000\n"
 			}
-			if atOpen {
-				return nil, errors.New("unsupported PCM geometry")
+			err := runVoiceCaptureAt(bytes.NewReader(command), &out, 16000, func(rate int) (voicePCMReader, error) {
+				opened = append(opened, rate)
+				if rate == 8000 {
+					return narrow, nil
+				}
+				switch stage {
+				case "configure":
+					return nil, errors.New("unsupported PCM geometry")
+				case "start":
+					return rejectedStart, nil
+				default:
+					return rejectedRead, nil
+				}
+			}, true)
+			if !errors.Is(err, io.EOF) || !reflect.DeepEqual(opened, []int{16000, 8000}) ||
+				!bytes.HasPrefix(out.Bytes(), []byte(prefix)) || out.Len() != len(prefix)+8 ||
+				narrow.started != 1 || narrow.closed != 1 || rejectedStart.closed+rejectedRead.closed != len(command)-1 {
+				t.Fatal(err, opened, narrow, rejectedStart, rejectedRead, out.Bytes())
 			}
-			return rejected, nil
-		}, true)
-		prefix := voiceCaptureReady + "\n8000\n"
-		if !errors.Is(err, io.EOF) || !reflect.DeepEqual(opened, []int{16000, 8000}) ||
-			!bytes.HasPrefix(out.Bytes(), []byte(prefix)) || out.Len() != len(prefix)+8 ||
-			narrow.started != 1 || narrow.closed != 1 || (!atOpen && rejected.closed != 1) {
-			t.Fatal(atOpen, err, opened, narrow, rejected, out.Bytes())
-		}
+		})
 	}
 }

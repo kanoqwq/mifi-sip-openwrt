@@ -858,6 +858,7 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 	b.wg.Add(2)
 	go waitChild(captureCmd)
 	capturePrepared := make(chan struct{})
+	captureReprepared := make(chan struct{}, 1)
 	captureStarted := make(chan struct{})
 	waitEarlyMedia := b.owner.Pro && b.earlyMedia.Load()
 	go func() {
@@ -873,6 +874,10 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 		actual := b.workerRate
 		if b.workerRate == 16000 {
 			line, err := reader.ReadString('\n')
+			if err == nil && strings.TrimSpace(line) == voiceCaptureReady {
+				captureReprepared <- struct{}{}
+				line, err = reader.ReadString('\n')
+			}
 			actual, _ = strconv.Atoi(strings.TrimSpace(line))
 			if err != nil || (actual != 8000 && actual != 16000) {
 				b.fail(errors.New("pcm_capture_rate_unavailable"))
@@ -906,47 +911,57 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 			return errors.New("pcm_startup_timed_out")
 		}
 	}
-	// Match stock HAL's boundary: both PCM endpoints configured, injection ready,
-	// capture PREPARED -> native parameters -> explicit capture START/read.
-	if err := b.native.reapply(readyCtx); err != nil {
-		return err
-	}
-	// Native mute() changes ADC2 gain without removing the powered route.
-	if b.mutePhysicalMic {
-		value, err := mixer(readyCtx, card, "VBC ADC2 DG Set", "0,0")
-		if err != nil {
+	startCapture := func() error {
+		// Match stock HAL: playback ready and capture PREPARED, then native
+		// parameters, then explicit capture START. This also applies after
+		// a rejected 16 kHz START or first transfer reopens capture at 8 kHz.
+		if err := b.native.reapply(readyCtx); err != nil {
 			return err
 		}
-		if value != "0,0" {
-			return errors.New("physical_mic_isolation_failed")
+		if b.mutePhysicalMic {
+			value, err := mixer(readyCtx, card, "VBC ADC2 DG Set", "0,0")
+			if err != nil {
+				return err
+			}
+			if value != "0,0" {
+				return errors.New("physical_mic_isolation_failed")
+			}
 		}
-	}
-	if b.ctx.Err() != nil {
-		return errors.New("pcm_stream_failed")
-	}
-	if readyCtx.Err() != nil || !b.native.ownsCall() {
-		return errors.New("native_audio_owner_mismatch")
-	}
-	command := byte(1)
-	if waitEarlyMedia {
-		command = 2
-	}
-	if _, err = captureControl.Write([]byte{command}); err != nil {
+		if b.ctx.Err() != nil {
+			return errors.New("pcm_stream_failed")
+		}
+		if readyCtx.Err() != nil || !b.native.ownsCall() {
+			return errors.New("native_audio_owner_mismatch")
+		}
+		command := byte(1)
+		if waitEarlyMedia {
+			command = 2
+		}
+		_, err := captureControl.Write([]byte{command})
 		return err
 	}
-	captureControl.Close()
+	if err = startCapture(); err != nil {
+		return err
+	}
 	ready := b.ready
 	if waitEarlyMedia {
 		// START succeeded; the network's first audio frame is not an answer or
 		// a hardware readiness requirement. Keep the same stream waiting for it.
 		ready = captureStarted
 	}
-	select {
-	case <-ready:
-	case <-b.ctx.Done():
-		return errors.New("pcm_stream_failed")
-	case <-readyCtx.Done():
-		return errors.New("pcm_startup_timed_out")
+	for ready != nil {
+		select {
+		case <-ready:
+			ready = nil
+		case <-captureReprepared:
+			if err = startCapture(); err != nil {
+				return err
+			}
+		case <-b.ctx.Done():
+			return errors.New("pcm_stream_failed")
+		case <-readyCtx.Done():
+			return errors.New("pcm_startup_timed_out")
+		}
 	}
 	if !b.native.ownsCall() {
 		return errors.New("native_audio_owner_mismatch")

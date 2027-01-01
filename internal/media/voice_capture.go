@@ -49,57 +49,76 @@ func runVoiceCaptureAt(control io.Reader, output io.Writer, rate int, open func(
 			reader.Close()
 		}
 	}()
-	if _, err := fmt.Fprintln(output, voiceCaptureReady); err != nil {
-		return err
-	}
-	var command [1]byte
-	if _, err := io.ReadFull(control, command[:]); err != nil {
-		return err
-	}
-	if command[0] != 1 && command[0] != 2 {
-		return errors.New("invalid_capture_start_command")
-	}
-	start := func() error {
-		if command[0] == 2 {
+	samples := make([]int16, 960)
+	raw := make([]byte, len(samples)*4)
+	var n int
+	var early bool
+	for {
+		if _, err := fmt.Fprintln(output, voiceCaptureReady); err != nil {
+			return err
+		}
+		var command [1]byte
+		if _, err := io.ReadFull(control, command[:]); err != nil {
+			return err
+		}
+		switch command[0] {
+		case 1:
+			early = false
+		case 2:
+			early = true
 			waiter, ok := reader.(interface{ WaitForSamples() error })
-			if !ok {
-				return errors.New("capture_event_wait_unavailable")
+			if ok {
+				err = waiter.WaitForSamples()
+			} else {
+				err = errors.New("capture_event_wait_unavailable")
 			}
-			if err := waiter.WaitForSamples(); err != nil {
-				return err
+		default:
+			return errors.New("invalid_capture_start_command")
+		}
+		if err == nil {
+			err = reader.Start()
+		}
+		if err == nil && !early && fallback && actual == 16000 {
+			// Some drivers accept START but reject the first transfer. Check
+			// before publishing the rate. Early media must acknowledge START
+			// without waiting for the baseband to deliver its first frame.
+			n, err = reader.Read(samples)
+			if err == nil && (n <= 0 || n > len(samples)) {
+				err = io.ErrNoProgress
 			}
 		}
-		return reader.Start()
-	}
-	err = start()
-	if err != nil && fallback && actual == 16000 {
+		if err == nil {
+			break
+		}
+		if !fallback || actual != 16000 {
+			return err
+		}
 		reader.Close()
+		n = 0
 		actual = 8000
 		reader, err = open(actual)
 		if err != nil {
 			return err
 		}
-		err = start()
-	}
-	if err != nil {
-		return err
+		// Reopening changes the prepared endpoint. Wait for the parent
+		// to replay the native voice parameters before starting again.
 	}
 	if rate == 16000 {
 		if _, err := fmt.Fprintln(output, actual); err != nil {
 			return err
 		}
 	}
-	if command[0] == 2 {
+	if early {
 		if _, err := fmt.Fprintln(output, voiceCaptureStarted); err != nil {
 			return err
 		}
 	}
-	samples := make([]int16, 960)
-	raw := make([]byte, len(samples)*4)
 	for {
-		n, err := reader.Read(samples)
-		if err != nil {
-			return err
+		if n == 0 {
+			n, err = reader.Read(samples)
+			if err != nil {
+				return err
+			}
 		}
 		if n <= 0 || n > len(samples) {
 			return io.ErrNoProgress
@@ -118,5 +137,6 @@ func runVoiceCaptureAt(control io.Reader, output io.Writer, rate int, open func(
 			}
 			pending = pending[n:]
 		}
+		n = 0
 	}
 }
