@@ -98,6 +98,8 @@ def main():
     mode.add_argument('--pro-plugin',action='store_true',help='Assemble the Pro gateway and matching plugin-owned audio modules, without device access')
     mode.add_argument('--apk',action='store_true',help='Build an installable OpenWrt APK from pinned public audio assets')
     mode.add_argument('--apk-local',action='store_true',help='Build an APK with the registered local kernel, DSP and SDK inputs')
+    parser.add_argument('--rebuild-mu300-modules', action='store_true',
+                        help='With --apk, rebuild the selected MU300 modules and reuse the public Pro and DSP assets')
     parser.add_argument('--mu300-dsp',type=Path,help='Override the local APK build DSP input')
     parser.add_argument('--mu300-module-profile',choices=('6.18','7.2'),default='7.2',
                         help='Select the MU300 kernel for the APK (default: 7.2)')
@@ -112,6 +114,8 @@ def main():
         raise ValueError('Use the existing Linux workspace for builds; --portable-audio-test runs Windows fixtures only')
     local_apk=args.apk_local or (args.apk and any((args.mu300_dsp,args.apk_sdk_volume,args.apk_builder_image)))
     public_apk=args.apk and not local_apk
+    if args.rebuild_mu300_modules and not public_apk:
+        parser.error('--rebuild-mu300-modules requires --apk without local overrides')
     build_apk=public_apk or local_apk
     if local_apk:
         firmware=args.mu300_dsp or WORK/'firmware/mu300/agdsp.bin'
@@ -288,6 +292,8 @@ def main():
                 if public_apk:
                     public=runpy.run_path(str(ROOT/'tools/public_audio.py'))
                     mu300_kernel, specs=public['inputs'](args.mu300_module_profile)
+                    if args.rebuild_mu300_modules:
+                        del specs['mu300']
                     archive=destination/f'mifi-sip-openwrt-mu300-{mu300_kernel}-aarch64.tar.gz'
                     cache=native/'public-audio'
                     assets={key:public['fetch'](cache,*spec) for key,spec in specs.items()}
@@ -314,13 +320,15 @@ def main():
                 files['usr/libexec/e5-sip-mu300-audio']=(ROOT/'tools/mu300_audio_runtime.py').read_bytes()
                 if build_apk:
                     if public_apk:
-                        candidate=assets['mu300']
                         firmware=assets['agdsp']
                         firmware_source=manifest['public_audio_assets']['agdsp']['url']
+                    if public_apk and not args.rebuild_mu300_modules:
+                        candidate=assets['mu300']
                     else:
                         module=runpy.run_path(str(ROOT/'tools/mu300_audio.py'))
                         result=module['build'](WORK,command,args.mu300_module_profile)
                         candidate=module['package'](result,ROOT/'out/diagnostics'/(task+'-mu300-audio'))
+                    if not public_apk:
                         firmware_source='local build input'
                     files.update(audio_payload['payload'](
                         candidate,firmware,firmware_source=firmware_source,kernel_release=mu300_kernel))

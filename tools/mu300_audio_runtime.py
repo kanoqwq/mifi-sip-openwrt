@@ -222,6 +222,8 @@ def prepare(assets):
                     f'dspbin_base={regions[1][0]:#x}', f'dspbin_size={regions[1][1]:#x}']
         elif name == 'snd_soc_sprd_card':
             args = ['dummy_on_defer=1']
+            if 'enable_disabled_card' in record['modules'][name].get('parameters', ()):
+                args.append('enable_disabled_card=1')
         result = subprocess.run(
             ['insmod', str(assets / record['modules'][name]['file']), *args],
             capture_output=True, text=True, errors='replace', timeout=25)

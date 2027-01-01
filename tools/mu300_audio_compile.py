@@ -107,6 +107,8 @@ def main():
         if name in details or vermagic.split()[0]!=release[1]:raise ValueError('Wrong module identity')
         details[name]={'file':str(path.relative_to(stage)),'sha256':sha(path),'vermagic':vermagic,
             'depends':[n.replace('-','_') for n in field('depends').split(',') if n]}
+        if name == 'snd_soc_sprd_card':
+            details[name]['parameters'] = [line.split(':', 1)[0] for line in field('parm').splitlines()]
     remaining=dict(details);order=[];external=set()
     # External dependencies must be the already-installed modem owner.
     for row in details.values():

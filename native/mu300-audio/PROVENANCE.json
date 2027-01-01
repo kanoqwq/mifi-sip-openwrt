@@ -42,7 +42,7 @@
     "sprd_audio/sprd/machine/sprd_card/sprd-asoc-card-utils-legacy.c": "13dedf3e0f04e8f5ccda0949c8d93455c4929013ff56e9dfdb7c5a9faca5f64d",
     "sprd_audio/sprd/machine/sprd_card/sprd-asoc-card-utils.c": "d47d27ef09db7bd13cf4d44b6c3f4a7536cfa59509e4f18f4b368edb8cf0a14b",
     "sprd_audio/sprd/machine/sprd_card/sprd-asoc-common.c": "86fb0535792b4d5090db7dd1dcecb50e7f92cb2c944ceff47539134adc6d12c7",
-    "sprd_audio/sprd/machine/sprd_card/vbc-rxpx-codec-sc27xx.c": "657e2aae7786c517584b5d7eb32be31b1096692dd64ee5195672758909f89ec3",
+    "sprd_audio/sprd/machine/sprd_card/vbc-rxpx-codec-sc27xx.c": "a59593c77aafc74ccca5a784903e68b0603598d82025df4244d05dea6c156ce9",
     "sprd_audio/sprd/platform/compr_2stage_dma/sprd-compr-2stage-dma.c": "d1a172776ea63772f319dcf294b848a89a364e971e3151cedb90074c49050c70",
     "sprd_audio/sprd/platform/compr_2stage_dma/sprd-compr.h": "829ec1dcd7e9326203081e9e72cad0a8baf46f8a9f1b608918dbf1aa63576dd5",
     "sprd_audio/sprd/platform/dmaengine_pcm/sprd-dmaengine-pcm.c": "c90c8a8c5f90f67e34afe18dc87a9de4e8605b62f8b5ca7c59c8347b317bf950",

@@ -17,6 +17,8 @@
 #define pr_fmt(fmt) pr_sprd_fmt("BOARD")""fmt
 
 #include <linux/module.h>
+#include <linux/of.h>
+#include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <sound/control.h>
 #include <sound/soc.h>
@@ -208,12 +210,80 @@ static struct platform_driver vbc_rxpx_codec_sc27xx_driver = {
 	.shutdown = sprd_asoc_shutdown,
 };
 
+static bool enable_disabled_card;
+module_param(enable_disabled_card, bool, 0444);
+MODULE_PARM_DESC(enable_disabled_card, "register the MU300 voice card when its DT node is disabled");
+
+static struct platform_device *plugin_card;
+
+static int register_disabled_card(void)
+{
+	struct platform_device *existing, *pdev;
+	struct device_node *node;
+	const char *status, *name;
+	int ret = 0;
+
+	if (!of_machine_is_compatible("sprd,ums9620"))
+		return 0;
+	node = of_find_node_by_path("/sound@0");
+	if (!node)
+		return 0;
+	if (!of_device_is_compatible(node, "unisoc,vbc-v4-codec-sc2730") ||
+	    of_property_read_string(node, "status", &status) ||
+	    strcmp(status, "disabled") ||
+	    of_property_read_string(node, "sprd-audio-card,name", &name) ||
+	    strcmp(name, "sprdphone-sc2730") ||
+	    of_property_present(node, "reg"))
+		goto put_node;
+
+	existing = of_find_device_by_node(node);
+	if (existing) {
+		put_device(&existing->dev);
+		goto put_node;
+	}
+
+	/* This card has no MMIO resources of its own. Keep the original node
+	 * for DAI links and phandles, without changing the live device tree.
+	 */
+	pdev = platform_device_alloc("mu300-sip-voice-card", PLATFORM_DEVID_NONE);
+	if (!pdev) {
+		ret = -ENOMEM;
+		goto put_node;
+	}
+	device_set_node(&pdev->dev, of_fwnode_handle(of_node_get(node)));
+	ret = platform_device_add(pdev);
+	if (ret)
+		platform_device_put(pdev);
+	else
+		plugin_card = pdev;
+
+put_node:
+	of_node_put(node);
+	return ret;
+}
+
 static int __init vbc_rxpx_codec_sc27xx_init(void)
 {
-	return platform_driver_register(&vbc_rxpx_codec_sc27xx_driver);
+	int ret;
+
+	ret = platform_driver_register(&vbc_rxpx_codec_sc27xx_driver);
+	if (ret || !enable_disabled_card)
+		return ret;
+	ret = register_disabled_card();
+	if (ret)
+		platform_driver_unregister(&vbc_rxpx_codec_sc27xx_driver);
+	return ret;
 }
 
 late_initcall_sync(vbc_rxpx_codec_sc27xx_init);
+
+static void __exit vbc_rxpx_codec_sc27xx_exit(void)
+{
+	if (plugin_card)
+		platform_device_unregister(plugin_card);
+	platform_driver_unregister(&vbc_rxpx_codec_sc27xx_driver);
+}
+module_exit(vbc_rxpx_codec_sc27xx_exit);
 
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("ASoC SPRD Sound Card VBC rxpx & Codec Sc27xx");
