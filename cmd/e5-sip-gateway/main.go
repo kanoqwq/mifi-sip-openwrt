@@ -277,7 +277,11 @@ func run() error {
 		return err
 	}
 	srv.MediaTrial = *mediaTrial
-	srv.Media = &media.ALSA{ProfilePath: filepath.Join(filepath.Dir(*path), "media.json"), Listen: cfg.Listen, Pro: runtime.Pro, MU300: runtime.MU300, NativeStatusPath: runtime.VoiceStatus, ProReady: proAudioReady, MU300Ready: mu300AudioReady}
+	alsa := &media.ALSA{ProfilePath: filepath.Join(filepath.Dir(*path), "media.json"), Listen: cfg.Listen, Pro: runtime.Pro, MU300: runtime.MU300, NativeStatusPath: runtime.VoiceStatus, ProReady: proAudioReady, MU300Ready: mu300AudioReady}
+	if runtime.E5 {
+		alsa.E5VoiceTemplate = "/usr/share/e5-sip/media/t551m.json"
+	}
+	srv.Media = alsa
 	if err = srv.OpenInbox(filepath.Join(filepath.Dir(*path), inboxName)); err != nil {
 		return err
 	}

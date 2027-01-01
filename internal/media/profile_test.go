@@ -48,6 +48,54 @@ func TestProfileCannotCrossModelsWithSameSoCCompatible(t *testing.T) {
 	}
 }
 
+func TestE5NativeVoiceFallback(t *testing.T) {
+	dir := t.TempDir()
+	a := &ALSA{
+		ProfilePath: filepath.Join(dir, "media.json"), ModelPath: filepath.Join(dir, "model"),
+		BoardPath: filepath.Join(dir, "compatible"), PCMPath: filepath.Join(dir, "pcm"),
+		E5VoiceTemplate: "../../openwrt/root/usr/share/e5-sip/media/t551m.json",
+	}
+	write := func(name, contents string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(contents), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(a.ModelPath, "lym10k\n")
+	write(a.BoardPath, "sprd,ums9621\x00")
+	write(filepath.Join(dir, "amixer"), "#!/bin/sh\nexit 0\n")
+	t.Setenv("PATH", dir)
+	write(a.PCMPath, "00-05: FE_ST_VOICE : playback 1 : capture 1\n")
+	if err := a.Ready(); err == nil || err.Error() != "voice_pcm_endpoints_missing" {
+		t.Fatalf("hostless PCM alone enabled SIP audio: %v", err)
+	}
+	const playback = "00-06: FE_ST_VOICE_PCM_P : playback 1\n"
+	write(a.PCMPath, playback+"01-07: FE_ST_VOICE_C : capture 1\n")
+	if err := a.Ready(); err == nil || err.Error() != "voice_pcm_card_mismatch" {
+		t.Fatalf("unrelated sound cards enabled SIP audio: %v", err)
+	}
+	write(a.PCMPath, playback+"00-07: FE_ST_VOICE_C : capture 1\n")
+	if err := a.Ready(); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := a.profile()
+	if err != nil || profile.Model != "lym10k" || profile.Validated || len(profile.Routes) != 7 {
+		t.Fatalf("incorrect shared profile: %+v, %v", profile, err)
+	}
+	if _, err := os.Stat(a.ProfilePath); !os.IsNotExist(err) {
+		t.Fatalf("fallback created a user profile: %v", err)
+	}
+	write(a.BoardPath, "sprd,ums9230\x00")
+	if err := a.Ready(); err == nil || err.Error() != "media_profile_board_mismatch" {
+		t.Fatalf("different SoC accepted: %v", err)
+	}
+	write(a.BoardPath, "sprd,ums9621\x00")
+	write(a.ProfilePath, "invalid user profile")
+	if err := a.Ready(); err == nil || err.Error() != "invalid_media_profile" {
+		t.Fatalf("explicit profile was silently replaced: %v", err)
+	}
+}
+
 func TestRouteFailureAfterHardwareWriteRestoresOriginal(t *testing.T) {
 	dir := t.TempDir()
 	state := filepath.Join(dir, "state")
