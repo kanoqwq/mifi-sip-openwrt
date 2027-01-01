@@ -274,7 +274,7 @@ def main():
         raise PermissionError('Root is required for audio initialization')
     if args.command == 'status':
         state = Path('/run/e5-sip/mu300-audio.json')
-        print(state.read_text() if state.exists() else json.dumps(dict(initialized=False, media_validated=False)))
+        print(state.read_text() if state.exists() else json.dumps(dict(initialized=False)))
         return
     run = Path('/run/e5-sip')
     run.mkdir(mode=0o700, exist_ok=True)

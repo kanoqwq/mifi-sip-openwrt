@@ -142,7 +142,7 @@ func run() error {
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	path := flags.String("config", "/etc/e5-sip/config.json", "Configuration file")
 	status := flags.String("status", "/run/e5-sip/status.json", "Runtime status file")
-	mediaTrial := flags.Bool("media-trial", false, "Legacy development marker for runtime diagnostics")
+	flags.Bool("media-trial", false, "Deprecated compatibility flag; has no effect")
 	audioBundle := flags.String("pro-audio-bundle", "/usr/lib/e5-sip/pro-audio", "Pro audio module bundle directory")
 	if cmd == "rpc" {
 		if len(os.Args) != 4 || os.Args[2] != "call" {
@@ -276,7 +276,6 @@ func run() error {
 	if err = srv.Journal.Prune(time.Now()); err != nil {
 		return err
 	}
-	srv.MediaTrial = *mediaTrial
 	alsa := &media.ALSA{ProfilePath: filepath.Join(filepath.Dir(*path), "media.json"), Listen: cfg.Listen, Pro: runtime.Pro, MU300: runtime.MU300, NativeStatusPath: runtime.VoiceStatus, ProReady: proAudioReady, MU300Ready: mu300AudioReady}
 	if !runtime.NativeOwner() {
 		if bridge, err := os.Stat("/usr/libexec/e5-voice-native"); err == nil && bridge.Mode().IsRegular() && bridge.Mode()&0111 != 0 {

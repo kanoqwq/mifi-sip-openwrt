@@ -17,13 +17,12 @@ type Region struct {
 	Reserved bool   `json:"reserved"`
 }
 type Report struct {
-	ReadOnly          bool     `json:"read_only"`
-	HardwareValidated bool     `json:"hardware_validated"`
-	Kernel            string   `json:"kernel"`
-	Regions           []Region `json:"regions"`
-	PCMTable          string   `json:"pcm_table,omitempty"`
-	Firmware          []string `json:"firmware_candidates"`
-	Issues            []string `json:"issues"`
+	ReadOnly bool     `json:"read_only"`
+	Kernel   string   `json:"kernel"`
+	Regions  []Region `json:"regions"`
+	PCMTable string   `json:"pcm_table,omitempty"`
+	Firmware []string `json:"firmware_candidates"`
+	Issues   []string `json:"issues"`
 }
 
 // Inspect never opens a PCM, loads modules, queries AT, or writes registers.
@@ -79,15 +78,12 @@ func Inspect(root fs.FS) Report {
 	if !strings.Contains(r.PCMTable, "FE_ST_VOICE_PCM_P ") || !strings.Contains(r.PCMTable, "FE_ST_DUMP ") {
 		r.Issues = append(r.Issues, "mu300_audio_driver_stack_missing")
 	}
-	// Hardware acceptance is recorded separately from structural checks. An
-	// upstream F50 measurement cannot validate this device's capture path.
-	r.Issues = append(r.Issues, "mu300_audio_media_not_validated")
 	return r
 }
 
 func (r Report) ReadyError() error {
 	if len(r.Issues) == 0 {
-		return errors.New("mu300_audio_media_not_validated")
+		return nil
 	}
 	return errors.New(r.Issues[0])
 }

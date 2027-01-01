@@ -43,7 +43,6 @@ type outboundPacket struct {
 	endpoint, transport string
 }
 type Server struct {
-	MediaTrial              bool // Explicit runtime test mode; never saved as validation evidence.
 	Config                  config.Config
 	mu                      sync.Mutex
 	bindings                map[string]Registration

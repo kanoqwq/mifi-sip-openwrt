@@ -27,7 +27,6 @@ test "$(/usr/sbin/e5-sip-gateway enabled)" = 0
 before=$(sha256sum /etc/e5-sip/config.json)
 /usr/sbin/e5-sip-gateway init
 test "$before" = "$(sha256sum /etc/e5-sip/config.json)"
-test ! -e /run/e5-sip/media-trial
 printf '{}\n' | /usr/sbin/e5-sip-gateway rpc call status | grep -q '"running":false'
 apk --no-network --no-scripts del e5-sip-gateway
 test ! -e /usr/sbin/e5-sip-gateway

@@ -10,7 +10,7 @@ import (
 
 // Probe reads capabilities only. It never opens a PCM stream or writes mixers.
 func Probe() map[string]any {
-	result := map[string]any{"read_only": true, "hardware_validated": false}
+	result := map[string]any{"read_only": true}
 	if raw, err := os.ReadFile("/etc/e5/device-profile"); err == nil {
 		result["model"] = strings.TrimSpace(string(raw))
 	}

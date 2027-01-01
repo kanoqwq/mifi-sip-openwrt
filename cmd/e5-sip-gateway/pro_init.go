@@ -8,8 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
-	"syscall"
 	"time"
 
 	"github.com/kanoqwq/e5-sip-gateway/internal/config"
@@ -56,14 +54,12 @@ func initialConfig(pro bool) config.Config {
 }
 func initProProfile(dir string) error {
 	path := filepath.Join(dir, "media.json")
-	name := platform.Detect().Model
-	if name == "" {
-		if _, err := os.Stat(path); err == nil {
-			return nil
-		} else if !os.IsNotExist(err) {
-			return err
-		}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
 	}
+	name := platform.Detect().Model
 	if name != "u30pro" && name != "f50pro" {
 		return errors.New("pro_model_unknown")
 	}
@@ -71,60 +67,7 @@ func initProProfile(dir string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(path); err == nil {
-		return upgradeAcceptedProProfile(dir, raw)
-	} else if !os.IsNotExist(err) {
-		return err
-	}
 	return installMediaProfile(dir, raw)
-}
-
-// Migrate only the exact historical U30 Pro trial default after the same
-// routing profile passed real duplex/voicemail acceptance. Never promote F50
-// Pro or a user's modified/unrecognized media profile merely to hide an error.
-func upgradeAcceptedProProfile(dir string, target []byte) error {
-	var wanted, previous map[string]any
-	if json.Unmarshal(target, &wanted) != nil || wanted["model"] != "u30pro" || wanted["validated"] != true {
-		return nil
-	}
-	lock, err := os.OpenFile(filepath.Join(dir, ".media-upgrade.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	path := filepath.Join(dir, "media.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	if json.Unmarshal(raw, &previous) != nil || previous["validated"] != false ||
-		previous["evidence"] != "U30 Pro DSP handshake and native PCM verified 2026-11-09; Linphone end-to-end acceptance pending" {
-		return nil
-	}
-	wanted["validated"] = false
-	wanted["evidence"] = previous["evidence"]
-	if !reflect.DeepEqual(previous, wanted) {
-		return nil
-	}
-	f, err := os.CreateTemp(dir, ".media-accepted-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(target); err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
 }
 
 // Link a fully written profile without replacing a user's existing settings,

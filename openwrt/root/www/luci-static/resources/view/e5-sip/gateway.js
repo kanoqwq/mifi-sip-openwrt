@@ -63,7 +63,6 @@ var audioReasons = {
     mu300_audio_memory_not_reserved:_('MU300 audio needs memory reserved before Linux starts. Audio drivers have not been loaded.'),
     mu300_audio_firmware_missing:_('The MU300 audio DSP firmware has not been installed in the plugin.'),
     mu300_audio_driver_stack_missing:_('The MU300 audio driver stack is not ready.'),
-    mu300_audio_media_not_validated:_('The MU300 audio path is awaiting hardware validation.'),
     pro_audio_bundle_missing:_('The Pro audio driver package is missing.'),
     pro_audio_not_initialized:_('Pro audio initialization has not completed.'),
     pro_audio_module_kernel_mismatch:_('The supplied audio module does not match the running kernel. Install a module built for this kernel.'),
@@ -75,7 +74,7 @@ var audioReasons = {
     pro_audio_existing_module_owner:_('Audio drivers are already owned by another instance. Restart the device before retrying.'),
     pro_audio_module_missing:_('A required Pro audio module is missing.'),
     media_profile_not_ready:_('No media profile has been installed.'),
-    media_profile_not_validated:_('The media profile still requires a device test.'),
+    media_status_unavailable:_('Call audio status is unavailable.'),
     media_profile_board_mismatch:_('The media profile belongs to another board.'),
     alsa_tools_unavailable:_('The ALSA tools required for audio are missing.'),
     voice_pcm_endpoints_missing:_('The voice playback or capture endpoint is missing.')
@@ -360,7 +359,7 @@ return view.extend({
         var online=status.running ? (status.registrations || []).length : 0;
         dom.content(this.heroStatus,[badge(status.running ? _('Running') : _('Stopped'),status.running ? 'good':'warn')]);
         var reason=String(status.audio_reason || ''), reasonCode=reason.split(/\n|: /,1)[0];
-        var audioDetail=status.audio_ready ? _('Device media profile is enabled.') : (audioReasons[reasonCode] || reason || _('Call audio requires device validation.'));
+        var audioDetail=status.audio_ready ? _('Device media profile is enabled.') : (audioReasons[reasonCode] || reason || _('Call audio status is unavailable.'));
         dom.content(this.cards,[panel(_('Service'),null,[E('strong',{},status.running ? _('Running') : _('Stopped')),E('small',{},status.listen || this.cfg.listen)]),panel(_('Registered clients'),null,[E('strong',{},String(online)+' / '+String(active)),E('small',{},_('Online / enabled accounts'))]),panel(_('Cellular voice'),null,[E('strong',{},status.voice_ready ? _('Ready') : _('Unavailable')),E('small',{},_('Uses the existing modem service'))]),panel(_('Call audio'),null,[E('strong',{},status.audio_ready ? _('Ready') : _('Not ready')),E('small',{},audioDetail)])]);
         var bridge=status.bridge, sms=status.sms || {};
         dom.content(this.activity,[E('div',{class:'e5sip-heading'},[E('h3',{},_('Current call')),badge(bridge ? (bridge.active ? _('Connected') : _('Connecting…')) : _('Idle'),bridge?'good':'')]),bridge ? E('dl',{class:'e5sip-details'},[detail(_('Direction'),bridge.incoming ? _('Incoming call') : _('Outgoing call')),detail(_('Account'),bridge.account),detail(_('Slot'),this.accountLabel(bridge.sim))]) : E('div',{class:'e5sip-empty e5sip-empty-compact'},[E('strong',{},_('No active gateway call.')),E('p',{},_('Use Linphone to dial or answer. The account determines which slot is used.'))])]);

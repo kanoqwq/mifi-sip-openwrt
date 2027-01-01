@@ -4,7 +4,7 @@
 - This independent repository owns the SIP gateway and its LuCI panel. Do not modify E5, MU300, Pro or the private Android reference repository as a shortcut.
 - E5 retains ModemManager as its call-control owner. On Pro, use the existing `mu300.modem` owner, as requested by the user. Never open NR0 or add URC readers; do not relocate control commands onto NR0. Read existing voice snapshots/published events rather than introducing AT polling.
 - Present only Slot 0 (IMEI1) and Slot 1 (IMEI2), across all plugin backends. Do not label these SIM1/SIM2 or adapt/display physical card sources. Keep config sim=0/1 as the compatible modem indices, and pin the selected slot for a call's lifetime.
-- Audio must use an explicit, validated media backend. Existing hostless voice PCM is not proof of an accessible audio stream. Do not answer or originate real calls when media is unavailable.
+- Use the installed native voice bridge and live device capabilities to determine audio availability. Manual acceptance and profile evidence are metadata and must never gate calls or startup. Hostless voice PCM alone does not expose a SIP audio stream. Do not answer or originate real calls when media is unavailable.
 - Keep private reference input, credentials, account stores, signing/activation keys, caller numbers, recordings and device logs out of commits and public artifacts. Preserve origin/license attribution.
 - Device deployment, audio routing experiments and actual calls require the user's authorization for that action. Offline tests must not touch hardware.
 - Reuse /home/kano/openwrt-build for build/test output. Use tools/build.py; do not create kernel, SDK or rootfs copies. Tests use loopback sockets and fixture voice snapshots.
