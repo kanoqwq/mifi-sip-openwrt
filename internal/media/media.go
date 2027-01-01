@@ -12,11 +12,13 @@ import (
 func logf(string, ...any) {} // Do not log client addresses or DTMF digits.
 
 type Offer struct {
+	G722Payload    int // zero means PCMU
 	Address        *net.UDPAddr
 	TelephoneEvent int
 }
 
-func ParseSDP(body []byte, peer net.IP) (Offer, error) {
+func ParseSDP(body []byte, peer net.IP, preferWideband ...bool) (Offer, error) {
+	wide := len(preferWideband) > 0 && preferWideband[0]
 	if peer.To4() == nil || peer.IsUnspecified() {
 		return Offer{}, errors.New("invalid_media_peer")
 	}
@@ -50,6 +52,9 @@ func ParseSDP(body []byte, peer net.IP) (Offer, error) {
 				}
 				for _, f := range fields[3:] {
 					formats[f] = true
+					if wide && f == "9" {
+						result.G722Payload = 9
+					}
 					if f == "0" {
 						pcmu = true
 					}
@@ -62,6 +67,9 @@ func ParseSDP(body []byte, peer net.IP) (Offer, error) {
 				result.TelephoneEvent = n
 			}
 		}
+		if audio && wide && strings.HasPrefix(line, "a=rtpmap:9 ") && len(fields) == 2 && !strings.EqualFold(fields[1], "G722/8000") && !strings.EqualFold(fields[1], "G722/8000/1") {
+			result.G722Payload = 0
+		}
 		if audio && (line == "a=inactive" || line == "a=sendonly" || line == "a=recvonly") {
 			return result, errors.New("duplex_audio_required")
 		}
@@ -69,7 +77,7 @@ func ParseSDP(body []byte, peer net.IP) (Offer, error) {
 			return result, errors.New("invalid_pcmu_mapping")
 		}
 	}
-	if !pcmu || port == 0 {
+	if (!pcmu && result.G722Payload == 0) || port == 0 {
 		return result, errors.New("pcmu_offer_required")
 	}
 	// The authenticated signaling endpoint constrains media. Do not turn SDP
@@ -81,13 +89,25 @@ func ParseSDP(body []byte, peer net.IP) (Offer, error) {
 	return result, nil
 }
 func SDP(ip string, port, event int) []byte {
-	extras := ""
-	payloads := "0"
+	return AudioSDP(ip, port, event, false, true)
+}
+
+// AudioSDP advertises both codecs in an offer and only the selected codec in an answer.
+func AudioSDP(ip string, port, event int, wideband, pcmu bool) []byte {
+	var payloads, extras string
+	if wideband {
+		payloads = "9"
+		extras = "a=rtpmap:9 G722/8000\r\n"
+	}
+	if pcmu {
+		payloads = strings.TrimSpace(payloads + " 0")
+		extras += "a=rtpmap:0 PCMU/8000\r\n"
+	}
 	if event >= 96 && event <= 127 {
 		payloads += " " + strconv.Itoa(event)
-		extras = fmt.Sprintf("a=rtpmap:%d telephone-event/8000\r\na=fmtp:%d 0-16\r\n", event, event)
+		extras += fmt.Sprintf("a=rtpmap:%d telephone-event/8000\r\na=fmtp:%d 0-16\r\n", event, event)
 	}
-	return []byte(fmt.Sprintf("v=0\r\no=e5sip 1 1 IN IP4 %s\r\ns=E5 Cellular\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP %s\r\na=rtpmap:0 PCMU/8000\r\n%sa=ptime:20\r\na=sendrecv\r\n", ip, ip, port, payloads, extras))
+	return []byte(fmt.Sprintf("v=0\r\no=e5sip 1 1 IN IP4 %s\r\ns=E5 Cellular\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio %d RTP/AVP %s\r\n%sa=ptime:20\r\na=sendrecv\r\n", ip, ip, port, payloads, extras))
 }
 
 type Stream interface {
@@ -122,5 +142,6 @@ func (s *RTPSession) SetPeer(offer Offer) {
 	s.remote = offer.Address
 	s.remoteLearned = false
 	s.telephoneEventPT = offer.TelephoneEvent
+	s.g722Payload = offer.G722Payload
 	s.mu.Unlock()
 }

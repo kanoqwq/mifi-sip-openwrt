@@ -23,7 +23,7 @@ import (
 func logf(format string, args ...any) { log.Printf(format, args...) }
 
 const (
-	// What the call gives us: G.711 at 8 kHz mono, 20 ms per RTP packet.
+	// Default worker input rate for narrowband callers.
 	callRate         = 8000
 	callFrameSamples = 160
 
@@ -151,6 +151,7 @@ type VoiceInject struct {
 	periodFrames uint32
 
 	// Rate-conversion state and the part-period remainder between writes.
+	inputRate  uint32
 	phase      float64
 	lastSample int16
 	convBuf    []int16
@@ -220,6 +221,10 @@ func parsePCMScanner(scanner *bufio.Scanner, endpoint, direction, suffix string)
 
 // OpenVoiceInject prepares the voice PCM device for playback.
 func OpenVoiceInject() (*VoiceInject, error) {
+	return OpenVoiceInjectAt(callRate)
+}
+
+func OpenVoiceInjectAt(inputRate uint32) (*VoiceInject, error) {
 	// Sanity-check the layouts before trusting them to an ioctl; a mismatch here
 	// only shows up as a bare EINVAL.
 	if got := unsafe.Sizeof(sndPcmHwParams{}); got != 608 {
@@ -237,7 +242,7 @@ func OpenVoiceInject() (*VoiceInject, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", devicePath, err)
 	}
-	v := &VoiceInject{file: f, devicePath: devicePath}
+	v := &VoiceInject{file: f, devicePath: devicePath, inputRate: inputRate}
 	if err := v.configure(); err != nil {
 		f.Close()
 		return nil, err
@@ -360,7 +365,7 @@ func (v *VoiceInject) prime() error {
 	return nil
 }
 
-// Write queues 16-bit mono PCM at the call's 8 kHz. Any length is accepted: the
+// Write queues 16-bit mono PCM at the configured input rate. Any length is accepted: the
 // samples are converted to the device's actual rate and channel count, then handed
 // over a whole period at a time, because that is the only unit the device takes.
 func (v *VoiceInject) Write(pcm []int16) (bool, error) {
@@ -388,14 +393,18 @@ func (v *VoiceInject) Write(pcm []int16) (bool, error) {
 	return wrote, nil
 }
 
-// convert resamples 8 kHz mono to the device's rate and duplicates it across the
+// convert resamples mono PCM to the device's rate and duplicates it across the
 // device's channels. Linear interpolation is plenty at these rates, and the phase
 // carries across calls so consecutive 20 ms frames join without a click.
 func (v *VoiceInject) convert(pcm []int16) []int16 {
-	if v.rate == callRate && v.channels == 1 {
+	inputRate := v.inputRate
+	if inputRate == 0 {
+		inputRate = callRate
+	}
+	if v.rate == inputRate && v.channels == 1 {
 		return pcm
 	}
-	step := float64(callRate) / float64(v.rate)
+	step := float64(inputRate) / float64(v.rate)
 	ch := int(v.channels)
 	out := v.convBuf[:0]
 	for v.phase < float64(len(pcm)) {

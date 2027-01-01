@@ -21,11 +21,15 @@ type MU300DumpCapture struct {
 }
 
 func OpenMU300DumpCapture() (*MU300DumpCapture, error) {
+	return OpenMU300DumpCaptureAt(8000)
+}
+
+func OpenMU300DumpCaptureAt(rate int) (*MU300DumpCapture, error) {
 	p, err := OpenMU300PCM("dump")
 	if err != nil {
 		return nil, err
 	}
-	return &MU300DumpCapture{pcm: p}, nil
+	return &MU300DumpCapture{pcm: p, filter: DumpDecimator{wideband: rate == 16000}}, nil
 }
 
 func (c *MU300DumpCapture) Start() error {

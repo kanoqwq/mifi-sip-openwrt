@@ -127,6 +127,11 @@ func (s *Server) LocalDial(owner string, slot int, number string, peer LocalPeer
 			s.mu.Unlock()
 			return
 		}
+		if peerRate, ok := peer.(interface{ Wideband() bool }); ok {
+			if streamRate, ok := stream.(interface{ SetWideband(bool) }); ok {
+				streamRate.SetWideband(peerRate.Wideband())
+			}
+		}
 		d.stream = stream
 		s.mu.Unlock()
 		id, err := s.Calls.Dial(ctx, number, slot)
@@ -228,6 +233,11 @@ func (s *Server) LocalAccept(owner, cellID string, slot int, peer LocalPeer) (st
 			s.endLocked(d, false)
 			s.mu.Unlock()
 			return
+		}
+		if peerRate, ok := peer.(interface{ Wideband() bool }); ok {
+			if streamRate, ok := stream.(interface{ SetWideband(bool) }); ok {
+				streamRate.SetWideband(peerRate.Wideband())
+			}
 		}
 		d.stream = stream
 		s.mu.Unlock()

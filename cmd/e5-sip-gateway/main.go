@@ -73,17 +73,21 @@ func run() error {
 		})
 		return nil
 	}
+	voiceRate := 8000
+	if len(os.Args) == 3 && os.Args[2] == "16000" {
+		voiceRate = 16000
+	}
 	if cmd == "voice-play" {
-		return media.RunVoicePlayback(os.Stdin, os.Stdout)
+		return media.RunVoicePlaybackAt(os.Stdin, os.Stdout, voiceRate)
 	}
 	if cmd == "voice-capture" {
-		return media.RunVoiceCapture(os.Stdin, os.Stdout)
+		return media.RunVoiceCaptureAt(os.Stdin, os.Stdout, voiceRate)
 	}
 	if cmd == "mu300-voice-capture" {
 		if !platform.Detect().MU300 {
 			return fmt.Errorf("mu300_audio_board_mismatch")
 		}
-		return media.RunMU300VoiceCapture(os.Stdin, os.Stdout)
+		return media.RunMU300VoiceCaptureAt(os.Stdin, os.Stdout, voiceRate)
 	}
 	if cmd == "voice-main" {
 		return media.RunMainVoice(os.Stdin, os.Stdout)
@@ -528,7 +532,7 @@ func rpcMethods() map[string]any {
 		"api_key_edit":   map[string]any{"id": "", "name": "", "scopes": []string{}, "slots": []int{}, "expires": ""},
 		"api_key_update": map[string]any{"id": "", "enabled": false}, "api_key_rotate": map[string]any{"id": ""}, "api_key_delete": map[string]any{"id": ""},
 		"status": map[string]any{}, "config": map[string]any{},
-		"save":         map[string]any{"enabled": false, "listen": "", "realm": "", "advertise_ip": "", "mute_e5_receiver": false},
+		"save":         map[string]any{"enabled": false, "listen": "", "realm": "", "advertise_ip": "", "mute_e5_receiver": false, "prefer_wideband": false},
 		"yak_settings": map[string]any{},
 		"yak_save":     map[string]any{"username": "", "enabled": false, "token": "", "remove": false, "mode": "", "url": "", "api_key": ""},
 		"yak_test":     map[string]any{"username": ""},

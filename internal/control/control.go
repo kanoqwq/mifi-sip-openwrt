@@ -383,6 +383,7 @@ func (s Service) Invoke(method string, raw json.RawMessage) (any, error) {
 			Listen         string `json:"listen"`
 			Realm          string `json:"realm"`
 			AdvertiseIP    string `json:"advertise_ip"`
+			PreferWideband *bool  `json:"prefer_wideband"`
 			MuteE5Receiver *bool  `json:"mute_e5_receiver"`
 		}
 		if json.Unmarshal(raw, &request) != nil {
@@ -395,6 +396,9 @@ func (s Service) Invoke(method string, raw json.RawMessage) (any, error) {
 				return nil, errors.New("invalid_request")
 			}
 			cfg.MuteE5Receiver = *request.MuteE5Receiver
+		}
+		if request.PreferWideband != nil {
+			cfg.PreferWideband = *request.PreferWideband
 		}
 		cfg.Enabled = request.Enabled
 		cfg.Listen = request.Listen

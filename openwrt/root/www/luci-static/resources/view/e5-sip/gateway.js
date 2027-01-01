@@ -10,7 +10,7 @@ var methods = {};
 ['status', 'config', 'addresses', 'yak_settings'].forEach(function(name) {
     methods[name] = rpc.declare({object:'e5-sip', method:name});
 });
-methods.save = rpc.declare({object:'e5-sip', method:'save', params:['enabled','listen','realm','advertise_ip','mute_e5_receiver']});
+methods.save = rpc.declare({object:'e5-sip', method:'save', params:['enabled','listen','realm','advertise_ip','mute_e5_receiver','prefer_wideband']});
 methods.account = rpc.declare({object:'e5-sip', method:'account', params:['username','password','enabled','incoming','sim']});
 ['delete', 'rotate', 'revoke', 'yak_test'].forEach(function(name) {
     methods[name] = rpc.declare({object:'e5-sip', method:name, params:['username']});
@@ -123,7 +123,7 @@ return view.extend({
     refresh:function() {
         return Promise.all([methods.config().then(checked),methods.status().then(checked)]).then(L.bind(function(data){
             this.cfg=data[0];
-            if(!this.settingsDirty && this.settingsFields){var f=this.settingsFields;f.enabled.checked=this.cfg.enabled;f.listen.value=this.cfg.listen;f.realm.value=this.cfg.realm;f.advertise.value=this.cfg.advertise_ip || '';if(f.receiver)f.receiver.checked=this.cfg.mute_e5_receiver===true;}
+            if(!this.settingsDirty && this.settingsFields){var f=this.settingsFields;f.enabled.checked=this.cfg.enabled;f.listen.value=this.cfg.listen;f.realm.value=this.cfg.realm;f.advertise.value=this.cfg.advertise_ip || '';if(f.receiver)f.receiver.checked=this.cfg.mute_e5_receiver===true;f.wideband.checked=this.cfg.prefer_wideband===true;}
             this.update(data[1]);return data;
         },this)).catch(L.bind(function(err){this.showConnectionError(true);throw err;},this));
     },
@@ -276,7 +276,7 @@ return view.extend({
         showModal(_('Manual connection'),[E('div',{class:'e5sip-dialog'},[
             E('p',{},_('Use these values when adding a third-party SIP account. The saved password is never returned by this page.')),
             line(_('Account'),account.username),line(_('Server / outbound proxy'),server),line(_('SIP address'),'sip:'+account.username+'@'+server),line(_('SIP realm'),this.cfg.realm),
-            E('p',{class:'e5sip-muted'},_('UDP or TCP · PCMU / 8000 Hz · Media encryption optional. Always use this gateway as the outbound proxy.')),
+            E('p',{class:'e5sip-muted'},_('UDP or TCP · Media encryption optional. Always use this gateway as the outbound proxy.')),
             E('div',{class:'e5sip-dialog-footer'},[
                 button(_('Close'),ui.hideModal),
                 account.enabled ? button(_('Scan to bind'),function(){return self.chooseBinding(account);},true) : null
@@ -362,7 +362,7 @@ return view.extend({
         var audioDetail=status.audio_ready ? _('Device media profile is enabled.') : (audioReasons[reasonCode] || reason || _('Call audio status is unavailable.'));
         dom.content(this.cards,[panel(_('Service'),null,[E('strong',{},status.running ? _('Running') : _('Stopped')),E('small',{},status.listen || this.cfg.listen)]),panel(_('Registered clients'),null,[E('strong',{},String(online)+' / '+String(active)),E('small',{},_('Online / enabled accounts'))]),panel(_('Cellular voice'),null,[E('strong',{},status.voice_ready ? _('Ready') : _('Unavailable')),E('small',{},_('Uses the existing modem service'))]),panel(_('Call audio'),null,[E('strong',{},status.audio_ready ? _('Ready') : _('Not ready')),E('small',{},audioDetail)])]);
         var bridge=status.bridge, sms=status.sms || {};
-        dom.content(this.activity,[E('div',{class:'e5sip-heading'},[E('h3',{},_('Current call')),badge(bridge ? (bridge.active ? _('Connected') : _('Connecting…')) : _('Idle'),bridge?'good':'')]),bridge ? E('dl',{class:'e5sip-details'},[detail(_('Direction'),bridge.incoming ? _('Incoming call') : _('Outgoing call')),detail(_('Account'),bridge.account),detail(_('Slot'),this.accountLabel(bridge.sim))]) : E('div',{class:'e5sip-empty e5sip-empty-compact'},[E('strong',{},_('No active gateway call.')),E('p',{},_('Use Linphone to dial or answer. The account determines which slot is used.'))])]);
+        dom.content(this.activity,[E('div',{class:'e5sip-heading'},[E('h3',{},_('Current call')),badge(bridge ? (bridge.active ? _('Connected') : _('Connecting…')) : _('Idle'),bridge?'good':'')]),bridge ? E('dl',{class:'e5sip-details'},[detail(_('Direction'),bridge.incoming ? _('Incoming call') : _('Outgoing call')),detail(_('Account'),bridge.account),detail(_('Slot'),this.accountLabel(bridge.sim)),bridge.capture_rate ? detail(_('Capture sample rate'),(bridge.capture_rate / 1000)+' kHz') : null]) : E('div',{class:'e5sip-empty e5sip-empty-compact'},[E('strong',{},_('No active gateway call.')),E('p',{},_('Use Linphone to dial or answer. The account determines which slot is used.'))])]);
         dom.content(this.sms,[E('h3',{},_('SMS activity')),E('p',{class:'e5sip-muted'},_('Counters since service start; they are not carrier delivery receipts.')),E('div',{class:'e5sip-sms-stats'},[[_('Submitted'),sms.submitted],[_('Failed or uncertain'),sms.failed],[_('Sending'),sms.sending],[_('Waiting for client'),sms.queued_incoming]].map(function(item){return E('div',{},[E('strong',{},String(item[1] || 0)),E('span',{},item[0])]);})),sms.last_error ? E('p',{class:'e5sip-notice warn'},_('SMS submission failed or its result is unknown. Do not resend automatically; check the device SMS panel.')) : '',sms.queue_error ? E('p',{class:'e5sip-notice warn'},_('The incoming SMS queue could not be saved. Check free storage before continuing.')) : '']);
         var ready=!!(this.cfg.enabled && status.running && status.voice_ready && status.audio_ready && active && online);
         dom.content(this.setup,[E('h3',{},ready ? _('Gateway ready') : _('Finish setup')),E('ol',{class:'e5sip-checklist'},[[this.cfg.enabled && status.running,_('Enable and start the gateway')],[active>0,_('Create an enabled SIP account')],[online>0,_('Import the binding code in Linphone')],[status.voice_ready && status.audio_ready,_('Cellular voice and audio are ready')]].map(function(step){return E('li',{class:step[0]?'complete':''},[E('span',{'aria-hidden':'true'},step[0]?'✓':'·'),step[1]]);})),E('div',{class:'e5sip-actions'},[button(active ? _('Manage clients') : _('Add account'),L.bind(function(){if(active)this.selectTab('clients');else this.editAccount();},this),true),button(_('Connection help'),L.bind(function(){this.selectTab('help');},this))])]);
@@ -381,7 +381,7 @@ return view.extend({
         var self=this,f=this.settingsFields;
         return this.busy(_('Saving settings…'),function(){
             var args=[f.enabled.checked,f.listen.value.trim(),f.realm.value.trim(),f.advertise.value.trim()];
-            if(f.receiver)args.push(f.receiver.checked);
+            args.push(f.receiver ? f.receiver.checked : false,f.wideband.checked);
             return methods.save.apply(null,args);
         }).then(function(result){
             self.settingsDirty=false;self.restartRequired=self.restartRequired || result.restart_required!==false;
@@ -493,8 +493,9 @@ return view.extend({
         var listen=input('text',this.cfg.listen,{placeholder:'192.168.9.1:5060'}),realm=input('text',this.cfg.realm),advertise=input('text',this.cfg.advertise_ip,{placeholder:_('Same as the listener address')});
         var receiver=data[1].e5_receiver_mute_supported===true ? input('checkbox') : null;
         if(receiver)receiver.checked=this.cfg.mute_e5_receiver===true;
-        this.settingsFields={enabled:enabled,listen:listen,realm:realm,advertise:advertise,receiver:receiver};
-        [enabled,listen,realm,advertise,receiver].filter(Boolean).forEach(function(node){node.addEventListener('input',function(){self.settingsDirty=true;self.updateSettingsHint();});node.addEventListener('change',function(){self.settingsDirty=true;self.updateSettingsHint();});});
+        var wideband=input('checkbox');wideband.checked=this.cfg.prefer_wideband===true;
+        this.settingsFields={wideband:wideband,enabled:enabled,listen:listen,realm:realm,advertise:advertise,receiver:receiver};
+        [enabled,listen,realm,advertise,receiver,wideband].filter(Boolean).forEach(function(node){node.addEventListener('input',function(){self.settingsDirty=true;self.updateSettingsHint();});node.addEventListener('change',function(){self.settingsDirty=true;self.updateSettingsHint();});});
         var addresses=E('select',{'aria-label':_('Use a device address'),change:function(){if(this.value){var port=listen.value.split(':').pop();listen.value=this.value+':'+(/^\d+$/.test(port)?port:'5060');self.settingsDirty=true;self.updateSettingsHint();}this.value='';}},[E('option',{value:''},_('Use a device address'))].concat((data[2].addresses || []).map(function(item){return E('option',{value:item.address},item.interface+' · '+item.address);})));addresses.value='';
         this.yakSettings=E('div');
         this.panes={
@@ -503,6 +504,7 @@ return view.extend({
             settings:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Service settings'),_('Choose an address reachable by your Linphone clients.'),[
                 this.settingsHint,E('div',{class:'e5sip-fields'},[field(_('Enable SIP gateway'),enabled,_('Start the gateway automatically with the device.')),receiver ? field(_('Mute the E5 earpiece during SIP calls'),receiver,_('Mute the local earpiece during an active bridged call on the handset route. Off by default.')) : null,field(_('Listener address'),listen,_('IPv4 address and SIP port on this device.')),field(_('Device addresses'),addresses,_('Select a reachable LAN interface. Cellular and tunnel addresses may not be reachable from your phone.'))]),
                 E('details',{class:'e5sip-advanced'},[E('summary',{},_('Advanced connection settings')),E('div',{class:'e5sip-fields'},[field(_('SIP realm'),realm,_('Authentication domain; clients should connect to the listener address.')),field(_('Advertised address'),advertise,_('Only override this when the client must use a different reachable address.'))])]),
+                E('div',{class:'e5sip-fields'},[field(_('Prefer HD calls'),wideband,_('Prefer 16 kHz call audio when supported. Falls back to 8 kHz automatically.'))]),
                 E('div',{class:'e5sip-actions'},[button(_('Save'),function(){self.saveSettings(false);}),button(_('Save and restart'),function(){self.saveSettings(true);},true)])
             ]),panel(_('Service controls'),_('Stopping the service disconnects SIP clients but does not disable cellular networking.'),[E('div',{class:'e5sip-actions'},[button(_('Start'),function(){self.serviceAction('start');}),button(_('Restart'),function(){self.serviceAction('restart');}),button(_('Stop'),function(){self.serviceAction('stop');})])])]),
             yak:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Yak push'),null,[this.yakSettings])]),

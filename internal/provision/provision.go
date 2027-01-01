@@ -306,11 +306,14 @@ func xmlAccounts(c config.Config, accounts []config.Account) ([]byte, error) {
 			"reg_route", "sip:"+server+";transport=udp;lr", "reg_sendregister", "1", "reg_expires", "300", "realm", c.Realm, "publish", "0", "avpf", "0")
 		add("auth_info_"+index, "username", a.Username, "passwd", a.Password, "realm", c.Realm, "domain", host, "algorithm", "MD5")
 	}
-	add("audio_codec_0", "mime", "PCMU", "rate", "8000", "channels", "1", "enabled", "1", "recv_fmtp", "")
-	// liblinphone reads the numbered list until an absent/empty mime. Without
-	// this terminator, an older disabled PCMU entry can disable the same payload
-	// again after audio_codec_0. Do not resurrect the client's old codec list.
-	add("audio_codec_1", "mime", "")
+	codecIndex := 0
+	if c.PreferWideband {
+		add("audio_codec_0", "mime", "G722", "rate", "8000", "channels", "1", "enabled", "1", "recv_fmtp", "")
+		codecIndex++
+	}
+	add(fmt.Sprintf("audio_codec_%d", codecIndex), "mime", "PCMU", "rate", "8000", "channels", "1", "enabled", "1", "recv_fmtp", "")
+	// liblinphone reads the numbered list until an absent/empty mime.
+	add(fmt.Sprintf("audio_codec_%d", codecIndex+1), "mime", "")
 	add("video", "automatically_initiate", "0", "automatically_accept", "0")
 	raw, err := xml.MarshalIndent(d, "", "  ")
 	if err != nil {

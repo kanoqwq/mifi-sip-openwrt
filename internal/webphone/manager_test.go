@@ -15,6 +15,7 @@ import (
 	"github.com/kanoqwq/e5-sip-gateway/internal/e5"
 	"github.com/kanoqwq/e5-sip-gateway/internal/gateway"
 	"github.com/kanoqwq/e5-sip-gateway/internal/media"
+	"github.com/pion/opus"
 	"github.com/pion/webrtc/v4"
 	pionmedia "github.com/pion/webrtc/v4/pkg/media"
 )
@@ -78,12 +79,18 @@ func until(t *testing.T, fn func() bool) {
 	t.Fatal("condition timed out")
 }
 func TestRealWebRTCAudioControlOwnershipAndDuplicateRequest(t *testing.T) {
-	t.Run("LuCI", func(t *testing.T) { testRealWebRTC(t, false) })
-	t.Run("ScopedAPI", func(t *testing.T) { testRealWebRTC(t, true) })
+	t.Run("LuCI", func(t *testing.T) { testRealWebRTC(t, false, false, false) })
+	t.Run("ScopedAPI", func(t *testing.T) { testRealWebRTC(t, true, false, false) })
 }
-func testRealWebRTC(t *testing.T, authorized bool) {
+func TestWidebandWebRTCAndPCMUFallback(t *testing.T) {
+	t.Run("Opus", func(t *testing.T) { testRealWebRTC(t, false, true, true) })
+	t.Run("PCMUOnlyClient", func(t *testing.T) { testRealWebRTC(t, false, true, false) })
+}
+
+func testRealWebRTC(t *testing.T, authorized, prefer, wide bool) {
 	cfg := config.Default()
 	cfg.Enabled = true
+	cfg.PreferWideband = prefer
 	g, err := gateway.New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +104,16 @@ func testRealWebRTC(t *testing.T, authorized bool) {
 	defer manager.Close()
 	defer g.Close()
 	me := &webrtc.MediaEngine{}
-	if err = me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000, Channels: 1}, PayloadType: 0}, webrtc.RTPCodecTypeAudio); err != nil {
+	clientCodec := webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000, Channels: 1}}
+	if wide {
+		if err := me.RegisterCodec(clientCodec, webrtc.RTPCodecTypeAudio); err != nil {
+			t.Fatal(err)
+		}
+		clientCodec = webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{
+			MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1",
+		}, PayloadType: 109}
+	}
+	if err = me.RegisterCodec(clientCodec, webrtc.RTPCodecTypeAudio); err != nil {
 		t.Fatal(err)
 	}
 	se := webrtc.SettingEngine{}
@@ -109,7 +125,7 @@ func testRealWebRTC(t *testing.T, authorized bool) {
 		t.Fatal(err)
 	}
 	defer pc.Close()
-	track, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000, Channels: 1}, "microphone", "fixture")
+	track, err := webrtc.NewTrackLocalStaticSample(clientCodec.RTPCodecCapability, "microphone", "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,10 +188,23 @@ func testRealWebRTC(t *testing.T, authorized bool) {
 		t.Fatal(err)
 	}
 	if err = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer.SDP}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v\n%s", err, answer.SDP)
 	}
 	until(t, func() bool { return dc.ReadyState() == webrtc.DataChannelStateOpen })
-	// The microphone is a real PCMU track over DTLS-SRTP, not plain UDP RTP.
+	microphone := media.EncodePCMU(make([]int16, 160))
+	if wide {
+		enc, err := opus.NewEncoder()
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 1275)
+		n, err := enc.EncodeSILK(make([]int16, 320), opus.BandwidthWideband, buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		microphone = buf[:n]
+	}
+	// Exercise the negotiated codec over a real DTLS-SRTP session.
 	go func() {
 		tick := time.NewTicker(20 * time.Millisecond)
 		defer tick.Stop()
@@ -184,7 +213,7 @@ func testRealWebRTC(t *testing.T, authorized bool) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				_ = track.WriteSample(pionmedia.Sample{Data: media.EncodePCMU(make([]int16, 160)), Duration: 20 * time.Millisecond})
+				_ = track.WriteSample(pionmedia.Sample{Data: microphone, Duration: 20 * time.Millisecond})
 			}
 		}
 	}()
@@ -244,10 +273,27 @@ func testRealWebRTC(t *testing.T, authorized bool) {
 	backend.mu.Unlock()
 	g.ObserveCalls(snapshot)
 	until(t, func() bool { session.mu.Lock(); defer session.mu.Unlock(); return session.pcm != nil })
-	stream.ToClient <- []int16{2000, 1000, -2000, -1000}
+	downlink := []int16{2000, 1000, -2000, -1000}
+	uplinkSamples := 160
+	if wide {
+		uplinkSamples = 320
+		downlink = make([]int16, 320)
+		for i := range downlink {
+			downlink[i] = int16(i%23) * 200
+		}
+	}
+	stream.ToClient <- downlink
 	select {
 	case payload := <-received:
-		if len(payload) != 4 || payload[0] == payload[2] {
+		if wide {
+			decoder, err := opus.NewDecoderWithOutput(16000, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := decoder.DecodeToInt16(payload, make([]int16, 320)); err != nil || n != 320 {
+				t.Fatal("invalid 20 ms Opus downlink", n, err)
+			}
+		} else if len(payload) != 4 || payload[0] == payload[2] {
 			t.Fatal("downlink audio corrupted", payload)
 		}
 	case <-ctx.Done():
@@ -255,7 +301,7 @@ func testRealWebRTC(t *testing.T, authorized bool) {
 	}
 	select {
 	case frame := <-stream.FromClient:
-		if len(frame) != 160 {
+		if len(frame) != uplinkSamples {
 			t.Fatal("uplink audio corrupted")
 		}
 	case <-ctx.Done():
@@ -319,7 +365,7 @@ func TestOfferIsAudioOnlyAndNeverUsesPublicCandidates(t *testing.T) {
 	if validateOffer(raw+"m=video 9 UDP/TLS/RTP/SAVPF 96\r\n") == nil {
 		t.Fatal("camera stream accepted")
 	}
-	if pcmuAnswer("m=audio 0 UDP/TLS/RTP/SAVPF 0\r\n") || pcmuAnswer("m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n") {
+	if audioAnswer("m=audio 0 UDP/TLS/RTP/SAVPF 0\r\n", 0) || audioAnswer("m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n", 0) {
 		t.Fatal("rejected audio could dial")
 	}
 }

@@ -117,3 +117,31 @@ func TestCaptureChildRequiresStartAndOnlyPublishesTransferredSamples(t *testing.
 		}
 	}
 }
+
+type rejectedStartCapture struct{ captureFixture }
+
+func (*rejectedStartCapture) Start() error { return errors.New("unsupported PCM start") }
+
+func TestWidebandCaptureFallsBackOnConfigureOrStart(t *testing.T) {
+	for _, atOpen := range []bool{true, false} {
+		var out bytes.Buffer
+		var opened []int
+		rejected, narrow := &rejectedStartCapture{}, &captureFixture{}
+		err := runVoiceCaptureAt(bytes.NewReader([]byte{1}), &out, 16000, func(rate int) (voicePCMReader, error) {
+			opened = append(opened, rate)
+			if rate == 8000 {
+				return narrow, nil
+			}
+			if atOpen {
+				return nil, errors.New("unsupported PCM geometry")
+			}
+			return rejected, nil
+		}, true)
+		prefix := voiceCaptureReady + "\n8000\n"
+		if !errors.Is(err, io.EOF) || !reflect.DeepEqual(opened, []int{16000, 8000}) ||
+			!bytes.HasPrefix(out.Bytes(), []byte(prefix)) || out.Len() != len(prefix)+8 ||
+			narrow.started != 1 || narrow.closed != 1 || (!atOpen && rejected.closed != 1) {
+			t.Fatal(atOpen, err, opened, narrow, rejected, out.Bytes())
+		}
+	}
+}

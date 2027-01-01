@@ -25,6 +25,7 @@ type CallBackend interface {
 }
 
 type dialog struct {
+	wideband                                            bool
 	local                                               LocalPeer
 	cleaned                                             chan struct{}
 	id, cellID, endpoint, transport, username           string
@@ -231,12 +232,12 @@ func (s *Server) inviteLocked(m *sip.Message, endpoint, transport, key string) *
 	}
 	host, _, _ := net.SplitHostPort(endpoint)
 	peer := net.ParseIP(host)
-	offer, err := media.ParseSDP(m.Body, peer)
+	offer, err := media.ParseSDP(m.Body, peer, s.Config.PreferWideband)
 	if err != nil {
 		return s.reply(m, 488, "PCMU audio required", endpoint)
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	d := &dialog{id: m.Get("Call-ID"), endpoint: endpoint, transport: transport, username: account.Username, sim: account.SIM, request: m, cacheKey: key, remoteTag: sip.Tag(m.Get("From")), remoteSeq: m.CSeqNumber(), ctx: ctx, cancel: cancel, event: offer.TelephoneEvent}
+	d := &dialog{id: m.Get("Call-ID"), endpoint: endpoint, transport: transport, username: account.Username, sim: account.SIM, request: m, cacheKey: key, remoteTag: sip.Tag(m.Get("From")), remoteSeq: m.CSeqNumber(), ctx: ctx, cancel: cancel, event: offer.TelephoneEvent, wideband: offer.G722Payload != 0}
 	d.localTag = sip.Tag(s.reply(m, 180, "Ringing", endpoint).Get("To"))
 	d.target = addressURI(m.Get("Contact"))
 	if d.target == "" {
@@ -355,7 +356,7 @@ func (s *Server) finalLocked(d *dialog, status int, reason string, sdp bool) {
 	if sdp {
 		r.Add("Contact", s.contact())
 		r.Add("Content-Type", "application/sdp")
-		r.Body = media.SDP(s.mediaIP(), d.stream.Port(), d.event)
+		r.Body = media.AudioSDP(s.mediaIP(), d.stream.Port(), d.event, d.wideband, !d.wideband)
 	}
 	d.final = r.Bytes()
 	s.cache[d.cacheKey] = cached{response: d.final, until: time.Now().Add(32 * time.Second)}
@@ -795,7 +796,8 @@ func (s *Server) offerIncoming(d *dialog, number string) {
 	if !smsNumber.MatchString(number) {
 		number = "anonymous"
 	}
-	m := &sip.Message{Method: "INVITE", RequestURI: d.target, Body: media.SDP(s.mediaIP(), stream.Port(), 101)}
+	d.wideband = s.Config.PreferWideband
+	m := &sip.Message{Method: "INVITE", RequestURI: d.target, Body: media.AudioSDP(s.mediaIP(), stream.Port(), 101, d.wideband, true)}
 	m.Add("Via", s.via(d.transport, randomID()))
 	m.Add("Max-Forwards", "70")
 	m.Add("From", fmt.Sprintf("<sip:%s@%s>;tag=%s", number, s.sipAddress(), d.localTag))
@@ -902,12 +904,13 @@ func (s *Server) handleResponse(m *sip.Message, endpoint, transport string) {
 	}
 	d.answered = true
 	host, _, _ := net.SplitHostPort(endpoint)
-	offer, err := media.ParseSDP(m.Body, net.ParseIP(host))
+	offer, err := media.ParseSDP(m.Body, net.ParseIP(host), d.wideband)
 	if err != nil {
 		s.notifyLocked(s.dialogRequest(d, "BYE").Bytes(), d)
 		s.endLocked(d, false)
 		return
 	}
+	d.wideband = offer.G722Payload != 0
 	d.stream.SetPeer(offer)
 	d.starting = true
 	s.startBridgeLocked(d, true)
@@ -993,6 +996,9 @@ func (s *Server) CallStatus() map[string]any {
 		return nil
 	}
 	status := map[string]any{"account": d.username, "sim": d.sim, "incoming": d.incoming, "active": d.active, "early_media": d.earlyMedia, "cell_id": d.cellID}
+	if capture, ok := d.stream.(interface{ CaptureRate() int }); ok && capture.CaptureRate() != 0 {
+		status["capture_rate"] = capture.CaptureRate()
+	}
 	if progress, ok := d.stream.(interface{ CaptureProgress() (uint64, uint64) }); ok {
 		status["capture_frames"], status["capture_nonzero_frames"] = progress.CaptureProgress()
 	}

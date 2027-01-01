@@ -639,5 +639,9 @@
   "In YakPhone, open the QR scanner from the SIP account screen.": "YakPhone’un SIP hesabı ekranından QR tarayıcısını açın.",
   "QR code": "QR kodu",
   "Scan a QR code in the SIP account screen.": "SIP hesabı ekranında QR kodunu tarayın.",
-  "This QR code contains your SIP password. Keep it private.": "Bu QR kodu SIP parolanızı içerir. Paylaşmayın."
+  "This QR code contains your SIP password. Keep it private.": "Bu QR kodu SIP parolanızı içerir. Paylaşmayın.",
+  "Prefer HD calls": "HD aramaları tercih et",
+  "Prefer 16 kHz call audio when supported. Falls back to 8 kHz automatically.": "Desteklendiğinde 16 kHz arama sesini tercih eder. Gerekirse otomatik olarak 8 kHz kullanır.",
+  "Capture sample rate": "Yakalama örnekleme hızı",
+  "UDP or TCP · Media encryption optional. Always use this gateway as the outbound proxy.": "UDP veya TCP · Medya şifrelemesi isteğe bağlıdır. Giden vekil olarak her zaman bu ağ geçidini kullanın."
 }

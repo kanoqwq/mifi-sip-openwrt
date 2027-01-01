@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"github.com/kanoqwq/e5-sip-gateway/internal/media"
 	"github.com/kanoqwq/e5-sip-gateway/internal/recordings"
 	"github.com/pion/interceptor"
+	"github.com/pion/opus"
+	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -42,6 +45,7 @@ type Session struct {
 	id, owner                  string
 	pc                         *webrtc.PeerConnection
 	track                      *webrtc.TrackLocalStaticSample
+	opusEncoder                *opus.Encoder
 	audioMu                    sync.Mutex
 	lastAudioAt                time.Time
 	lastAudioDuration          time.Duration
@@ -95,7 +99,7 @@ func privateOffer(sdp string) string {
 	}
 	return strings.Join(lines, "\r\n")
 }
-func pcmuAnswer(sdp string) bool {
+func audioAnswer(sdp string, payload webrtc.PayloadType) bool {
 	for _, line := range strings.Split(strings.ReplaceAll(sdp, "\r\n", "\n"), "\n") {
 		if !strings.HasPrefix(line, "m=audio ") {
 			continue
@@ -105,13 +109,41 @@ func pcmuAnswer(sdp string) bool {
 			return false
 		}
 		for _, pt := range f[3:] {
-			if pt == "0" {
+			if pt == strconv.Itoa(int(payload)) {
 				return true
 			}
 		}
 	}
 	return false
 }
+func webCodec(offer string, wideband bool) webrtc.RTPCodecParameters {
+	narrow := webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypePCMU, ClockRate: 8000, Channels: 1,
+	}}
+	var desc sdp.SessionDescription
+	if !wideband || desc.UnmarshalString(offer) != nil {
+		return narrow
+	}
+	for _, section := range desc.MediaDescriptions {
+		if section.MediaName.Media != "audio" || section.MediaName.Port.Value == 0 {
+			continue
+		}
+		for _, format := range section.MediaName.Formats {
+			pt, err := strconv.ParseUint(format, 10, 7)
+			if err != nil || pt < 96 {
+				continue
+			}
+			mapping, err := desc.GetCodecForPayloadType(uint8(pt))
+			if err == nil && strings.EqualFold(mapping.Name, "opus") && mapping.ClockRate == 48000 && mapping.EncodingParameters == "2" {
+				return webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{
+					MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2,
+				}, PayloadType: webrtc.PayloadType(pt)}
+			}
+		}
+	}
+	return narrow
+}
+
 func (m *Manager) Create(ctx context.Context, offer string, slot int) (Answer, error) {
 	return m.create(ctx, offer, slot, nil, nil)
 }
@@ -137,6 +169,15 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 	if err := validateOffer(offer); err != nil {
 		return Answer{}, err
 	}
+	codec := webCodec(offer, m.Gateway.Settings().PreferWideband)
+	var encoder *opus.Encoder
+	if codec.MimeType == webrtc.MimeTypeOpus {
+		var err error
+		encoder, err = opus.NewEncoder(opus.WithBitrate(24000))
+		if err != nil {
+			codec = webCodec(offer, false)
+		}
+	}
 	var idraw [16]byte
 	if _, err := rand.Read(idraw[:]); err != nil {
 		return Answer{}, err
@@ -151,7 +192,7 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 		return Answer{}, errors.New("webphone_busy")
 	}
 	cctx, cancel := context.WithCancel(context.Background())
-	s := &Session{manager: m, id: id, owner: "web-" + id, slot: slot, ctx: cctx, cancel: cancel, policy: policy}
+	s := &Session{manager: m, id: id, owner: "web-" + id, slot: slot, ctx: cctx, cancel: cancel, policy: policy, opusEncoder: encoder}
 	m.sessions[id] = s
 	m.mu.Unlock()
 	if m.OnSlotsChanged != nil {
@@ -167,7 +208,7 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 		}
 	}()
 	engine := &webrtc.MediaEngine{}
-	if err := engine.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000, Channels: 1}, PayloadType: 0}, webrtc.RTPCodecTypeAudio); err != nil {
+	if err := engine.RegisterCodec(codec, webrtc.RTPCodecTypeAudio); err != nil {
 		return Answer{}, err
 	}
 	registry := &interceptor.Registry{}
@@ -191,7 +232,7 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 	}
 	s.pc = pc
 	s.mu.Unlock()
-	track, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypePCMU, ClockRate: 8000, Channels: 1}, "cellular", "e5sip")
+	track, err := webrtc.NewTrackLocalStaticSample(codec.RTPCodecCapability, "cellular", "e5sip")
 	if err != nil {
 		return Answer{}, err
 	}
@@ -208,7 +249,7 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 		}
 	}()
 	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
-		if !strings.EqualFold(t.Codec().MimeType, webrtc.MimeTypePCMU) || t.Codec().ClockRate != 8000 {
+		if !strings.EqualFold(t.Codec().MimeType, codec.MimeType) || t.Codec().ClockRate != codec.ClockRate {
 			return
 		}
 		s.mu.Lock()
@@ -219,12 +260,23 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 		s.remoteAudio = true
 		s.mu.Unlock()
 		s.signalMedia()
+		var decoder opus.Decoder
+		if s.opusEncoder != nil {
+			var err error
+			decoder, err = opus.NewDecoderWithOutput(16000, 1)
+			if err != nil {
+				return
+			}
+		}
+		var lastTimestamp uint32
+		var lastSSRC uint32
+		var haveTimestamp bool
 		for {
 			packet, _, err := t.ReadRTP()
 			if err != nil {
 				return
 			}
-			if len(packet.Payload) < 1 || len(packet.Payload) > 960 {
+			if len(packet.Payload) < 1 || len(packet.Payload) > 1275 || (s.opusEncoder == nil && len(packet.Payload) > 960) {
 				continue
 			}
 			s.mu.Lock()
@@ -233,7 +285,26 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 			if stream == nil {
 				continue
 			}
-			pcm := media.DecodePCMU(packet.Payload)
+			var pcm []int16
+			if s.opusEncoder == nil {
+				pcm = media.DecodePCMU(packet.Payload)
+			} else {
+				if haveTimestamp && packet.SSRC == lastSSRC && int32(packet.Timestamp-lastTimestamp) <= 0 {
+					continue
+				}
+				if !haveTimestamp || packet.SSRC != lastSSRC {
+					if err := decoder.Init(16000, 1); err != nil {
+						return
+					}
+				}
+				samples := make([]int16, 1920) // Opus permits packets up to 120 ms.
+				n, err := decoder.DecodeToInt16(packet.Payload, samples)
+				if err != nil || n == 0 {
+					continue
+				}
+				lastTimestamp, lastSSRC, haveTimestamp = packet.Timestamp, packet.SSRC, true
+				pcm = samples[:n]
+			}
 			select {
 			case stream.Uplink() <- pcm:
 			case <-s.ctx.Done():
@@ -303,7 +374,7 @@ func (m *Manager) create(ctx context.Context, offer string, slot int, policy fun
 	if err != nil {
 		return Answer{}, err
 	}
-	if !pcmuAnswer(answer.SDP) {
+	if !audioAnswer(answer.SDP, codec.PayloadType) {
 		return Answer{}, errors.New("pcmu_audio_required")
 	}
 	gather := webrtc.GatheringCompletePromise(pc)
@@ -635,7 +706,8 @@ type endpoint struct {
 	cancel context.CancelFunc
 }
 
-func (e *endpoint) Ready() error { return e.s.ready() }
+func (e *endpoint) Wideband() bool { return e.s.opusEncoder != nil }
+func (e *endpoint) Ready() error   { return e.s.ready() }
 func (e *endpoint) Attach(ctx context.Context, stream media.PCMStream) error {
 	if err := ctx.Err(); err != nil {
 		return err

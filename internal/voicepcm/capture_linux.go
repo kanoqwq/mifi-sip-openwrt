@@ -22,6 +22,7 @@ var iocReadI = ioc(2, 'A', 0x51, unsafe.Sizeof(sndXferi{}))
 // parameters between these phases; a recorder that immediately starts reading
 // cannot provide that boundary to the gateway.
 type VoiceCapture struct {
+	rate    uint32
 	file    *os.File
 	control func(uintptr, unsafe.Pointer) error
 	started bool
@@ -58,6 +59,10 @@ func (c *VoiceCapture) WaitForSamples() error {
 }
 
 func OpenVoiceCapture() (*VoiceCapture, error) {
+	return OpenVoiceCaptureAt(8000)
+}
+
+func OpenVoiceCaptureAt(rate uint32) (*VoiceCapture, error) {
 	table, err := os.Open("/proc/asound/pcm")
 	if err != nil {
 		return nil, err
@@ -71,7 +76,7 @@ func OpenVoiceCapture() (*VoiceCapture, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &VoiceCapture{file: f}
+	c := &VoiceCapture{file: f, rate: rate}
 	c.control = func(request uintptr, pointer unsafe.Pointer) error {
 		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), request, uintptr(pointer))
 		if errno != 0 {
@@ -103,13 +108,18 @@ func (c *VoiceCapture) configure() error {
 	setMask(&hw.Masks[paramAccess], accessRWInterleaved)
 	setMask(&hw.Masks[paramFormat], formatS16LE)
 	setMask(&hw.Masks[paramSubformat], subformatStd)
-	for index, value := range map[int]uint32{paramChannels: 1, paramRate: 8000, paramPeriodSize: 960, paramPeriods: 2, paramBufferSize: 1920} {
+	rate := c.rate
+	if rate == 0 {
+		rate = 8000
+	}
+	geometry := map[int]uint32{paramChannels: 1, paramRate: rate, paramPeriodSize: 960, paramPeriods: 2, paramBufferSize: 1920}
+	for index, value := range geometry {
 		setInterval(&hw.Intervals[index], value)
 	}
 	if err := c.control(iocHwParams, unsafe.Pointer(&hw)); err != nil {
 		return fmt.Errorf("capture HW_PARAMS: %w", err)
 	}
-	for index, value := range map[int]uint32{paramChannels: 1, paramRate: 8000, paramPeriodSize: 960, paramPeriods: 2, paramBufferSize: 1920} {
+	for index, value := range geometry {
 		v := hw.Intervals[index]
 		if v.Min != value || v.Max != value || v.Flags&(intervalOpenMin|intervalOpenMax|intervalEmpty) != 0 {
 			return errors.New("capture_geometry_changed")

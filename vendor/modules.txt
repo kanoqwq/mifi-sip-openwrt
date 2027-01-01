@@ -1,6 +1,9 @@
 # github.com/google/uuid v1.6.0
 ## explicit
 github.com/google/uuid
+# github.com/gotranspile/g722 v0.0.0-20240123003956-384a1bb16a19
+## explicit; go 1.21.6
+github.com/gotranspile/g722
 # github.com/pion/datachannel v1.6.3
 ## explicit; go 1.24.0
 github.com/pion/datachannel
@@ -57,6 +60,15 @@ github.com/pion/logging
 # github.com/pion/mdns/v2 v2.2.2
 ## explicit; go 1.24.0
 github.com/pion/mdns/v2
+# github.com/pion/opus v0.2.0
+## explicit; go 1.24.0
+github.com/pion/opus
+github.com/pion/opus/internal/bitdepth
+github.com/pion/opus/internal/celt
+github.com/pion/opus/internal/rangecoding
+github.com/pion/opus/internal/resample/silk
+github.com/pion/opus/internal/silk
+github.com/pion/opus/internal/slicetools
 # github.com/pion/randutil v0.1.0
 ## explicit; go 1.14
 github.com/pion/randutil

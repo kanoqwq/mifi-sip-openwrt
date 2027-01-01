@@ -278,7 +278,7 @@ func (a *ALSA) pcmPath() string {
 	return "/proc/asound/pcm"
 }
 
-func (a *ALSA) voicePlaybackCommand(ctx context.Context) (*exec.Cmd, error) {
+func (a *ALSA) voicePlaybackCommand(ctx context.Context, rate int) (*exec.Cmd, error) {
 	if a.playbackCommand != nil {
 		return a.playbackCommand(ctx)
 	}
@@ -286,10 +286,10 @@ func (a *ALSA) voicePlaybackCommand(ctx context.Context) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	return exec.CommandContext(ctx, executable, "voice-play"), nil
+	return exec.CommandContext(ctx, executable, "voice-play", strconv.Itoa(rate)), nil
 }
 
-func (a *ALSA) voiceCaptureCommand(ctx context.Context) (*exec.Cmd, error) {
+func (a *ALSA) voiceCaptureCommand(ctx context.Context, rate int) (*exec.Cmd, error) {
 	if a.captureCommand != nil {
 		return a.captureCommand(ctx)
 	}
@@ -301,7 +301,7 @@ func (a *ALSA) voiceCaptureCommand(ctx context.Context) (*exec.Cmd, error) {
 	if a.MU300 {
 		worker = "mu300-voice-capture"
 	}
-	return exec.CommandContext(ctx, executable, worker), nil
+	return exec.CommandContext(ctx, executable, worker, strconv.Itoa(rate)), nil
 }
 
 var endpointID = regexp.MustCompile(`^([0-9]+)-([0-9]+):`)
@@ -654,6 +654,8 @@ func (a *ALSA) reserve(ctx context.Context, sim int, peer net.IP, local bool) (*
 }
 
 type alsaBridge struct {
+	captureRate           atomic.Int32
+	workerRate, mediaRate int
 	*RTPSession
 	owner                                     *ALSA
 	lock                                      *os.File
@@ -698,6 +700,7 @@ func (b *alsaBridge) SetEarlyMediaCallback(fn func()) {
 func (b *alsaBridge) CaptureProgress() (uint64, uint64) {
 	return b.captureFrames.Load(), b.captureNonzeroFrames.Load()
 }
+func (b *alsaBridge) CaptureRate() int     { return int(b.captureRate.Load()) }
 func (b *alsaBridge) Errors() <-chan error { return b.errors }
 func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 	b.mu.Lock()
@@ -723,7 +726,11 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 	if err != nil {
 		return err
 	}
+	b.mediaRate = b.sampleRate()
+	b.workerRate = b.mediaRate
 	if p.EchoCancellation {
+		// The mixed handset path uses the existing 8 kHz echo reference.
+		b.workerRate = 8000
 		b.echo = NewEchoCanceller()
 	}
 	for _, route := range p.Routes {
@@ -759,11 +766,11 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 			return err
 		}
 	}
-	playback, err := b.owner.voicePlaybackCommand(b.ctx)
+	playback, err := b.owner.voicePlaybackCommand(b.ctx, b.workerRate)
 	if err != nil {
 		return err
 	}
-	captureCmd, err := b.owner.voiceCaptureCommand(b.ctx)
+	captureCmd, err := b.owner.voiceCaptureCommand(b.ctx, b.workerRate)
 	if err != nil {
 		return err
 	}
@@ -863,6 +870,16 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 			return
 		}
 		close(capturePrepared)
+		actual := b.workerRate
+		if b.workerRate == 16000 {
+			line, err := reader.ReadString('\n')
+			actual, _ = strconv.Atoi(strings.TrimSpace(line))
+			if err != nil || (actual != 8000 && actual != 16000) {
+				b.fail(errors.New("pcm_capture_rate_unavailable"))
+				return
+			}
+		}
+		b.captureRate.Store(int32(actual))
 		if waitEarlyMedia {
 			line, err := reader.ReadString('\n')
 			if err != nil || strings.TrimSpace(line) != voiceCaptureStarted {
@@ -957,6 +974,7 @@ func (b *alsaBridge) uplink(w io.Writer) {
 			if b.earlyMedia.Load() {
 				frame = make([]int16, len(frame))
 			}
+			frame = pcmRate(frame, b.mediaRate, b.workerRate)
 			raw := make([]byte, len(frame)*2)
 			for i, v := range frame {
 				binary.LittleEndian.PutUint16(raw[i*2:], uint16(v))
@@ -973,13 +991,13 @@ func (b *alsaBridge) uplink(w io.Writer) {
 				raw = raw[n:]
 			}
 			if b.owner.Tap != nil {
-				b.owner.Tap(b.sim, true, frame)
+				b.owner.Tap(b.sim, true, pcmRate(frame, b.workerRate, 8000))
 			}
 		}
 	}
 }
 func (b *alsaBridge) downlink(r io.Reader) {
-	raw := make([]byte, 320)
+	raw := make([]byte, 2*b.workerRate/50)
 	for {
 		if _, err := io.ReadFull(r, raw); err != nil {
 			if b.ctx.Err() == nil {
@@ -988,7 +1006,7 @@ func (b *alsaBridge) downlink(r io.Reader) {
 			return
 		}
 		b.readyOnce.Do(func() { close(b.ready) })
-		pcm := make([]int16, 160)
+		pcm := make([]int16, b.workerRate/50)
 		nonzero := false
 		for i := range pcm {
 			pcm[i] = int16(binary.LittleEndian.Uint16(raw[i*2:]))
@@ -1016,12 +1034,12 @@ func (b *alsaBridge) downlink(r io.Reader) {
 			b.echo.Cancel(pcm)
 		}
 		if b.owner.Tap != nil {
-			b.owner.Tap(b.sim, false, pcm)
+			b.owner.Tap(b.sim, false, pcmRate(pcm, b.workerRate, 8000))
 		}
 		select {
 		case <-b.ctx.Done():
 			return
-		case b.ToClient <- pcm:
+		case b.ToClient <- pcmRate(pcm, b.workerRate, b.mediaRate):
 		default:
 		}
 	}

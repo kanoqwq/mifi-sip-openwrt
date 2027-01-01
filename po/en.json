@@ -639,5 +639,9 @@
   "In YakPhone, open the QR scanner from the SIP account screen.": "In YakPhone, open the QR scanner from the SIP account screen.",
   "QR code": "QR code",
   "Scan a QR code in the SIP account screen.": "Scan a QR code in the SIP account screen.",
-  "This QR code contains your SIP password. Keep it private.": "This QR code contains your SIP password. Keep it private."
+  "This QR code contains your SIP password. Keep it private.": "This QR code contains your SIP password. Keep it private.",
+  "Prefer HD calls": "Prefer HD calls",
+  "Prefer 16 kHz call audio when supported. Falls back to 8 kHz automatically.": "Prefer 16 kHz call audio when supported. Falls back to 8 kHz automatically.",
+  "Capture sample rate": "Capture sample rate",
+  "UDP or TCP · Media encryption optional. Always use this gateway as the outbound proxy.": "UDP or TCP · Media encryption optional. Always use this gateway as the outbound proxy."
 }

@@ -6,10 +6,12 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/gotranspile/g722"
 )
 
-// RTPSession is one media endpoint: it receives G.711 from the SIP client and
-// sends G.711 back, exchanging 16-bit PCM with whoever bridges the other side.
+// RTPSession carries one negotiated SIP audio codec and exchanges 16-bit
+// mono PCM with the cellular audio bridge.
 //
 // The remote address is learned from the first packet that arrives rather than
 // trusted from the SDP. Phones routinely advertise an address they cannot
@@ -24,8 +26,11 @@ type RTPSession struct {
 	peerIP           net.IP
 	remoteLearned    bool
 	telephoneEventPT int
+	g722Payload      int
+	localWideband    bool
+	g722Input        g722Window
 
-	// PCM 8 kHz mono 16-bit, both ways.
+	// Mono 16-bit PCM at the rate selected for this call, both ways.
 	FromClient chan []int16 // audio the SIP client sent
 	ToClient   chan []int16 // audio to play out to the SIP client
 	DTMF       chan rune    // one event per physical key press
@@ -78,6 +83,21 @@ func NewBoundRTPSession(local, peer net.IP, basePort, maxPort int) (*RTPSession,
 	return nil, lastErr
 }
 
+func (s *RTPSession) SetWideband(enabled bool) {
+	s.mu.Lock()
+	s.localWideband = enabled
+	s.mu.Unlock()
+}
+
+func (s *RTPSession) sampleRate() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.g722Payload != 0 || s.localWideband {
+		return 16000
+	}
+	return 8000
+}
+
 func (s *RTPSession) Port() int { return s.port }
 
 func (s *RTPSession) SetTelephoneEventPayload(payload int) {
@@ -120,7 +140,8 @@ func (s *RTPSession) readLoop() {
 			s.mu.Unlock()
 			continue
 		}
-		if payloadType != payloadPCMU && payloadType != s.telephoneEventPT {
+		audioPT, eventPT := s.g722Payload, s.telephoneEventPT
+		if payloadType != audioPT && payloadType != eventPT {
 			s.mu.Unlock()
 			continue
 		}
@@ -137,12 +158,14 @@ func (s *RTPSession) readLoop() {
 			s.mu.Unlock()
 			continue
 		}
+		if audioPT != 0 && payloadType == audioPT {
+			s.g722Input.push(ssrc, timestamp, payload)
+			s.mu.Unlock()
+			continue
+		}
 		s.mu.Unlock()
 
-		s.mu.Lock()
-		telephoneEventPT := s.telephoneEventPT
-		s.mu.Unlock()
-		if payloadType == telephoneEventPT {
+		if payloadType == eventPT {
 			s.receiveTelephoneEvent(ssrc, timestamp, payload)
 			continue
 		}
@@ -260,7 +283,8 @@ func (s *RTPSession) writeLoop() {
 	ticker := time.NewTicker(packetInterval)
 	defer ticker.Stop()
 
-	silence := make([]int16, samplesPerPkt)
+	var encoder *g722.Encoder
+	silence := make([]int16, samplesPerPkt*2)
 	packet := make([]byte, rtpHeaderLen+samplesPerPkt)
 
 	for {
@@ -268,6 +292,28 @@ func (s *RTPSession) writeLoop() {
 		case <-s.done:
 			return
 		case <-ticker.C:
+		}
+
+		s.mu.Lock()
+		remote, audioPT := s.remote, s.g722Payload
+		if audioPT != 0 {
+			if pcm := s.g722Input.play(); pcm != nil {
+				select {
+				case s.FromClient <- pcm:
+				default:
+				}
+			}
+		}
+		s.mu.Unlock()
+		if remote == nil {
+			continue
+		}
+		frameSamples := samplesPerPkt
+		if audioPT != 0 {
+			frameSamples *= 2
+			if encoder == nil {
+				encoder = g722.NewEncoder(64000, 0)
+			}
 		}
 
 		var pcm []int16
@@ -278,27 +324,24 @@ func (s *RTPSession) writeLoop() {
 			// tear the call down.
 			pcm = silence
 		}
-		if len(pcm) < samplesPerPkt {
-			padded := make([]int16, samplesPerPkt)
+		if len(pcm) < frameSamples {
+			padded := make([]int16, frameSamples)
 			copy(padded, pcm)
 			pcm = padded
 		}
-		pcm = pcm[:samplesPerPkt]
-
-		s.mu.Lock()
-		remote := s.remote
-		s.mu.Unlock()
-		if remote == nil {
-			continue // nowhere to send yet
-		}
+		pcm = pcm[:frameSamples]
 
 		packet[0] = 0x80
-		packet[1] = payloadPCMU
+		packet[1] = byte(audioPT)
 		binary.BigEndian.PutUint16(packet[2:], seq)
 		binary.BigEndian.PutUint32(packet[4:], ts)
 		binary.BigEndian.PutUint32(packet[8:], ssrc)
-		for i, v := range pcm {
-			packet[rtpHeaderLen+i] = linearToUlaw(v)
+		if audioPT == 0 {
+			for i, v := range pcm {
+				packet[rtpHeaderLen+i] = linearToUlaw(v)
+			}
+		} else {
+			encoder.Encode(packet[rtpHeaderLen:], pcm)
 		}
 		s.conn.WriteToUDP(packet, remote)
 

@@ -10,16 +10,19 @@ import (
 // gateway's 8 kHz mono PCM. Filter history and the 6:1 phase persist across
 // short ALSA reads; never reinterpret stereo samples as sequential mono.
 type DumpDecimator struct {
-	history [191]float64
-	next    int
-	phase   int
+	history  [191]float64
+	next     int
+	phase    int
+	wideband bool
 }
 
 // Windowed-sinc low-pass, normalized for unity DC gain. The 191-tap Blackman
 // window has about 2 ms group delay and suppresses out-of-band aliasing before
 // decimation. Filter only the output phases (8,000 dot products per second).
-var dumpLowPass = func() (coefficients [191]float64) {
-	const cutoff = 3500.0 / 48000
+var dumpLowPass = dumpFilter(3500.0 / 48000)
+var dumpWideLowPass = dumpFilter(7000.0 / 48000)
+
+func dumpFilter(cutoff float64) (coefficients [191]float64) {
 	var total float64
 	for i := range coefficients {
 		x := float64(i - (len(coefficients)-1)/2)
@@ -35,24 +38,28 @@ var dumpLowPass = func() (coefficients [191]float64) {
 		coefficients[i] /= total
 	}
 	return
-}()
+}
 
 func (d *DumpDecimator) Process(stereo []int16) ([]int16, error) {
 	if len(stereo)%2 != 0 {
 		return nil, errors.New("incomplete_mu300_dump_frame")
 	}
-	mono := make([]int16, 0, (len(stereo)/2+d.phase)/6)
+	factor, filter := 6, &dumpLowPass
+	if d.wideband {
+		factor, filter = 3, &dumpWideLowPass
+	}
+	mono := make([]int16, 0, (len(stereo)/2+d.phase)/factor)
 	for i := 0; i < len(stereo); i += 2 {
 		d.history[d.next] = float64(int32(stereo[i])+int32(stereo[i+1])) / 2
 		d.next = (d.next + 1) % len(d.history)
 		d.phase++
-		if d.phase != 6 {
+		if d.phase != factor {
 			continue
 		}
 		d.phase = 0
 		var value float64
 		index := d.next
-		for _, coefficient := range dumpLowPass {
+		for _, coefficient := range filter {
 			index--
 			if index < 0 {
 				index = len(d.history) - 1

@@ -639,5 +639,9 @@
   "In YakPhone, open the QR scanner from the SIP account screen.": "在 YakPhone 的 SIP 账号页面打开扫码功能。",
   "QR code": "二维码",
   "Scan a QR code in the SIP account screen.": "在 SIP 账号页面扫码导入。",
-  "This QR code contains your SIP password. Keep it private.": "二维码包含 SIP 密码，请勿分享。"
+  "This QR code contains your SIP password. Keep it private.": "二维码包含 SIP 密码，请勿分享。",
+  "Prefer HD calls": "优先高清通话",
+  "Prefer 16 kHz call audio when supported. Falls back to 8 kHz automatically.": "设备和客户端支持时优先使用 16 kHz 通话音频，否则自动回退到 8 kHz。",
+  "Capture sample rate": "采集采样率",
+  "UDP or TCP · Media encryption optional. Always use this gateway as the outbound proxy.": "支持 UDP 或 TCP · 媒体可选加密。请将此网关设为出站代理。"
 }

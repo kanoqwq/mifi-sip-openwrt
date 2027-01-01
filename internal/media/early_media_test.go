@@ -18,6 +18,7 @@ func TestCaptureProgressDistinguishesSilenceFromMissingAudio(t *testing.T) {
 	}
 	raw := make([]byte, 640)
 	binary.LittleEndian.PutUint16(raw[320:], 1234)
+	b.workerRate, b.mediaRate = 8000, 8000
 	b.downlink(bytes.NewReader(raw))
 	if frames, nonzero := b.CaptureProgress(); frames != 2 || nonzero != 1 {
 		t.Fatal("silent frames confused with absent media", frames, nonzero)

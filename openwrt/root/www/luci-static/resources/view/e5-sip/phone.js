@@ -80,7 +80,7 @@ return view.extend({
    var pc=a.pc=new window.RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});
    stream.getAudioTracks().forEach(function(track){track.enabled=self.microphoneEnabled;pc.addTrack(track,stream);});
    a.levels.attach('input',stream);self.syncAudio();
-   if(window.RTCRtpSender&&window.RTCRtpSender.getCapabilities){var codecs=window.RTCRtpSender.getCapabilities('audio').codecs.filter(function(c){return c.mimeType.toLowerCase()==='audio/pcmu'&&c.clockRate===8000;});if(!codecs.length)throw new Error(_('This browser does not support PCMU audio.'));pc.getTransceivers().forEach(function(t){if(t.setCodecPreferences)t.setCodecPreferences(codecs);});}
+   if(window.RTCRtpSender&&window.RTCRtpSender.getCapabilities){var codecs=window.RTCRtpSender.getCapabilities('audio').codecs.filter(function(c){var mime=c.mimeType.toLowerCase();return (mime==='audio/pcmu'&&c.clockRate===8000)||(mime==='audio/opus'&&c.clockRate===48000);});if(!codecs.length)throw new Error(_('This browser does not support PCMU audio.'));pc.getTransceivers().forEach(function(t){if(t.setCodecPreferences)t.setCodecPreferences(codecs);});}
    pc.ontrack=function(event){if(a.closed)return;var stream=event.streams[0]||new window.MediaStream([event.track]);self.remote.srcObject=stream;a.levels.attach('output',stream);self.syncAudio();self.remote.play().catch(function(){self.notice(_('Tap the audio player to allow call playback.'),false);});};
    pc.onconnectionstatechange=function(){if(a.closed)return;if(pc.connectionState==='failed'||pc.connectionState==='closed'){self.cleanup(a);self.notice(_('Media connection ended. Reconnect before making another call.'),true);}else self.updatePhone();};
    var dc=a.dc=pc.createDataChannel('e5sip-control',{ordered:true});
