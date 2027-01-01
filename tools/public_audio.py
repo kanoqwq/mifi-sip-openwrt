@@ -9,12 +9,15 @@ from urllib.request import urlopen
 
 RELEASE = 'https://github.com/kanoqwq/mifi-sip-audio-assets/releases/download/audio-r26'
 MU300_RELEASE = 'https://github.com/kanoqwq/mifi-sip-audio-assets/releases/download/audio-r29'
+V610_RELEASE = 'https://github.com/kanoqwq/mifi-sip-audio-assets/releases/download/audio-r30'
 ASSETS = {
     'pro': ('pro-audio-module-candidate-aarch64.tar.gz', 6023895,
             '12c1edb09716d4cdca3f9fce1bdf3cef661a803282c2ac126cd9661be6b45dbc'),
     'agdsp': ('agdsp.bin', 6291456,
               '378ceea78dbf013e10625e71efd6fab487d727e371884ae8daf078da2828b937'),
 }
+V610_ASSET = ('pro-audio-v610-module-candidate-aarch64.tar.gz', 1625965,
+              'e9925638d4dbcde77f68cf5d807f34c3ac9b52d52d9c7d6de54f684258fd66ac')
 MU300_ASSETS = {
     '6.18': ('6.18.54', ('mu300-audio-modules-6.18.54-aarch64.tar.gz', 9004896,
                          '2bd085ec161cb63b96ceb1b8678c5955dc58ea8e6d642b18bde0c2b187064909')),
@@ -26,7 +29,7 @@ MU300_ASSETS = {
 def inputs(profile):
     kernel, asset = MU300_ASSETS[profile]
     shared = {key: (*spec, RELEASE) for key, spec in ASSETS.items()}
-    return kernel, {**shared, 'mu300': (*asset, MU300_RELEASE)}
+    return kernel, {**shared, 'pro_v610': (*V610_ASSET, V610_RELEASE), 'mu300': (*asset, MU300_RELEASE)}
 
 
 def fetch(cache, name, size, checksum, release=RELEASE):

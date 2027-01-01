@@ -309,19 +309,23 @@ def main():
                         candidate=module['package'](result,ROOT/'out/diagnostics'/(task+'-audio'))
                     files.update({'usr/lib/e5-sip/pro-audio/'+name:data
                         for name,data in audio_payload['archive_members'](candidate).items()})
-                    v610_layout=ROOT/'tools/audio-build-layout-v610.json'
-                    if v610_layout.is_file():
-                        try:
-                            runpy.run_path(str(ROOT/'tools/pro_audio_layout.py'))['kernel_inputs'](WORK, layout=v610_layout)
-                            has_v610=True
-                        except Exception:
-                            has_v610=False
-                        if has_v610:
-                            v610_mod=runpy.run_path(str(ROOT/'tools/pro_audio_vendor.py'))
-                            v610_res=v610_mod['build'](WORK,command,stack=True,layout=v610_layout,stage_suffix='-v610')
-                            v610_cand=v610_mod['package'](v610_res,ROOT/'out/diagnostics'/(task+'-audio-v610'),stage_suffix='-v610')
-                            files.update({'usr/lib/e5-sip/pro-audio-v610/'+name:data
-                                for name,data in audio_payload['archive_members'](v610_cand).items()})
+                    if public_apk and 'pro_v610' in assets:
+                        files.update({'usr/lib/e5-sip/pro-audio-v610/'+name:data
+                            for name,data in audio_payload['archive_members'](assets['pro_v610']).items()})
+                    else:
+                        v610_layout=ROOT/'tools/audio-build-layout-v610.json'
+                        if v610_layout.is_file():
+                            try:
+                                runpy.run_path(str(ROOT/'tools/pro_audio_layout.py'))['kernel_inputs'](WORK, layout=v610_layout)
+                                has_v610=True
+                            except Exception:
+                                has_v610=False
+                            if has_v610:
+                                v610_mod=runpy.run_path(str(ROOT/'tools/pro_audio_vendor.py'))
+                                v610_res=v610_mod['build'](WORK,command,stack=True,layout=v610_layout,stage_suffix='-v610')
+                                v610_cand=v610_mod['package'](v610_res,ROOT/'out/diagnostics'/(task+'-audio-v610'),stage_suffix='-v610')
+                                files.update({'usr/lib/e5-sip/pro-audio-v610/'+name:data
+                                    for name,data in audio_payload['archive_members'](v610_cand).items()})
                     manifest['features']+=['pro-existing-at-owner','nr0-published-event-observer','sim-scoped-call-lifetimes','native-pro-sms-pool','pro-dsp-native-handshake','pro-hostless-voice-lifecycle']
                     manifest['runtime_dependencies']={'e5':['existing ModemManager/voice/SMS owners','ALSA amixer'],
                         'pro':['existing mu300.modem and mu300-sms owners','bundled modules validated against the actual running kernel; no Build ID allowlist']}

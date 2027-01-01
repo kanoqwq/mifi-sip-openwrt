@@ -2,19 +2,24 @@ name: OpenWrt ARM64 release
 
 on:
   push:
-    branches: [main]
+    tags:
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (defaults to v<PKG_VERSION>-r<PKG_RELEASE> from openwrt/Makefile)'
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: development-release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -25,6 +30,23 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+
+      - name: Resolve release version tag
+        id: meta
+        shell: bash
+        run: |
+          pkg_ver=$(sed -n 's/^PKG_VERSION:=//p' openwrt/Makefile | head -n1 | tr -d '\r')
+          pkg_rel=$(sed -n 's/^PKG_RELEASE:=//p' openwrt/Makefile | head -n1 | tr -d '\r')
+          default_tag="v${pkg_ver}-r${pkg_rel}"
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="$default_tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "pkg_version=${pkg_ver}-r${pkg_rel}" >> "$GITHUB_OUTPUT"
 
       - name: Build both OpenWrt APKs and check their hashes
         shell: bash
@@ -41,67 +63,52 @@ jobs:
             cp "$build_dir"/*.apk "$build_dir"/*.tar.gz "$RUNNER_TEMP/release-inputs/"
           done
 
-      - name: Update rolling OpenWrt release
+      - name: Publish versioned OpenWrt release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          PKG_VER: ${{ steps.meta.outputs.pkg_version }}
         run: |
-          tag=continuous
-          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
-          if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "A newer main commit is available. Skipping this release."
-            exit 0
-          fi
-
-          build_id="${GITHUB_SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           shopt -s nullglob
           apk_inputs=("$RUNNER_TEMP"/release-inputs/mifi-sip-openwrt-*.apk)
           archive_inputs=("$RUNNER_TEMP"/release-inputs/mifi-sip-openwrt-*.tar.gz)
           [[ ${#apk_inputs[@]} -eq 2 && ${#archive_inputs[@]} -eq 2 ]]
+
+          mkdir -p "$RUNNER_TEMP/release-out"
           assets=()
           asset_names=()
           for file in "${apk_inputs[@]}" "${archive_inputs[@]}"; do
             name=${file##*/}
-            case "$name" in
-              *.apk) asset="${name%.apk}-$build_id.apk" ;;
-              *.tar.gz) asset="${name%.tar.gz}-$build_id.tar.gz" ;;
-            esac
-            cp "$file" "$RUNNER_TEMP/$asset"
-            assets+=("$RUNNER_TEMP/$asset")
-            asset_names+=("$asset")
+            cp "$file" "$RUNNER_TEMP/release-out/$name"
+            assets+=("$RUNNER_TEMP/release-out/$name")
+            asset_names+=("$name")
           done
+          (cd "$RUNNER_TEMP/release-out" && sha256sum "${asset_names[@]}" > SHA256SUMS)
+          assets+=("$RUNNER_TEMP/release-out/SHA256SUMS")
+
           notes="$RUNNER_TEMP/release-notes.md"
           {
-            printf 'Corresponding gateway source: [%s](https://github.com/%s/tree/%s)\n\n' "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA"
-            printf 'Module sources, build inputs and licenses: [MU300 audio modules](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r29) and [Pro audio modules and MU300 DSP](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r26).\n\n'
-            printf 'MU300 users: run `uname -r` and choose the APK matching the firmware kernel ABI.\n\n'
-            printf -- '- `mu300-6.18.54` for the supported 6.18.54 build.\n- `mu300-7.2.8` for the supported 7.2.8 build.\n\n'
-            printf 'Both APKs include the Pro audio bundle and the MU300 DSP. Offline checks passed.\n\n'
+            printf 'Release `%s` (package `%s`), source commit: [%s](https://github.com/%s/tree/%s)\n\n' \
+              "$RELEASE_TAG" "$PKG_VER" "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA"
+            printf 'Module sources, build inputs and licenses:\n'
+            printf -- '- [MU300 audio modules](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r29)\n'
+            printf -- '- [Pro audio modules and MU300 DSP](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r26)\n'
+            printf -- '- [Pro V610 (F50 Pro 焕新版) audio modules](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r30)\n\n'
+            printf 'MU300 users: run `uname -r` and choose the APK matching the firmware kernel ABI:\n\n'
+            printf -- '- `mu300-6.18.54` for the supported 6.18.54 build.\n'
+            printf -- '- `mu300-7.2.8` for the supported 7.2.8 build.\n\n'
+            printf 'Both APKs include the E5, Pro (U30 Pro / F50 Pro), Pro V610 (F50 Pro 焕新版) and MU300 audio bundles.\n\n'
             printf 'SHA-256:\n\n```\n'
-            (cd "$RUNNER_TEMP" && sha256sum "${asset_names[@]}")
+            cat "$RUNNER_TEMP/release-out/SHA256SUMS"
             printf '```\n'
           } > "$notes"
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "${assets[@]}"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --title "$RELEASE_TAG" --prerelease=false --latest --notes-file "$notes"
           else
-            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" \
-              --title "OpenWrt ARM64 build" --latest --notes-file "$notes"
+            gh release create "$RELEASE_TAG" "${assets[@]}" --target "$GITHUB_SHA" \
+              --title "$RELEASE_TAG" --latest --notes-file "$notes"
           fi
-
-          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$tag" \
-            -f sha="$GITHUB_SHA" -F force=true --silent
-          gh release edit "$tag" --title "OpenWrt ARM64 build" --prerelease=false --latest --notes-file "$notes"
-
-          # Keep the previous download until the replacement is published.
-          old_assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          while IFS= read -r old_asset; do
-            if [[ " ${asset_names[*]} " == *" $old_asset "* ]]; then
-              continue
-            fi
-            if [[ "$old_asset" =~ ^(e5-sip-gateway|mifi-sip-openwrt)-(mu300-[0-9.]+-)?aarch64-[0-9a-f]{12}-[0-9]+-[0-9]+\.tar\.gz$ ||
-                  "$old_asset" =~ ^(e5-sip-gateway|mifi-sip-openwrt)-[0-9][A-Za-z0-9.-]*-[0-9a-f]{12}-[0-9]+-[0-9]+\.apk$ ]]; then
-              gh release delete-asset "$tag" "$old_asset" --yes
-            fi
-          done <<< "$old_assets"
