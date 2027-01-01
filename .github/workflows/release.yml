@@ -74,7 +74,7 @@ jobs:
           notes="$RUNNER_TEMP/release-notes.md"
           {
             printf 'Corresponding gateway source: [%s](https://github.com/%s/tree/%s)\n\n' "$GITHUB_SHA" "$GH_REPO" "$GITHUB_SHA"
-            printf 'Module sources, build inputs and licenses: [audio assets](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r26).\n\n'
+            printf 'Module sources, build inputs and licenses: [MU300 audio modules](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r29) and [Pro audio modules and MU300 DSP](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r26).\n\n'
             printf 'MU300 users: run `uname -r` and choose the APK matching the firmware kernel ABI.\n\n'
             printf -- '- `mu300-6.18.54` for the supported 6.18.54 build.\n- `mu300-7.2.8` for the supported 7.2.8 build.\n\n'
             printf 'Both APKs include the Pro audio bundle and the MU300 DSP. Offline checks passed.\n\n'

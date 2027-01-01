@@ -298,8 +298,8 @@ def main():
                     cache=native/'public-audio'
                     assets={key:public['fetch'](cache,*spec) for key,spec in specs.items()}
                     manifest['mu300_kernel_release']=mu300_kernel
-                    manifest['public_audio_assets']={name:{'url':public['RELEASE']+'/'+filename,'sha256':checksum}
-                        for name,(filename,_,checksum) in specs.items()}
+                    manifest['public_audio_assets']={name:{'url':release+'/'+filename,'sha256':checksum}
+                        for name,(filename,_,checksum,release) in specs.items()}
                 if args.pro_plugin:
                     if public_apk:
                         candidate=assets['pro']

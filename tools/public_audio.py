@@ -8,6 +8,7 @@ from urllib.request import urlopen
 
 
 RELEASE = 'https://github.com/kanoqwq/mifi-sip-audio-assets/releases/download/audio-r26'
+MU300_RELEASE = 'https://github.com/kanoqwq/mifi-sip-audio-assets/releases/download/audio-r29'
 ASSETS = {
     'pro': ('pro-audio-module-candidate-aarch64.tar.gz', 6023895,
             '12c1edb09716d4cdca3f9fce1bdf3cef661a803282c2ac126cd9661be6b45dbc'),
@@ -15,26 +16,27 @@ ASSETS = {
               '378ceea78dbf013e10625e71efd6fab487d727e371884ae8daf078da2828b937'),
 }
 MU300_ASSETS = {
-    '6.18': ('6.18.54', ('mu300-audio-modules-6.18.54-aarch64.tar.gz', 9001452,
-                         'bcecd4c210775e3269a5d8cc8f54cac58b48d862efdc359afaba29e51b354366')),
-    '7.2': ('7.2.8', ('mu300-audio-modules-7.2.8-aarch64.tar.gz', 9062492,
-                       'd27f5b52359723f62aa1fd499ba36f673199d9076e9b08af7190a55acc6c54ed')),
+    '6.18': ('6.18.54', ('mu300-audio-modules-6.18.54-aarch64.tar.gz', 9004896,
+                         '2bd085ec161cb63b96ceb1b8678c5955dc58ea8e6d642b18bde0c2b187064909')),
+    '7.2': ('7.2.8', ('mu300-audio-modules-7.2.8-aarch64.tar.gz', 9069512,
+                       '2ece0d8deb17d357c56031b3564f8cafbf40f7d2a3d3fc5a154996bb7085e27c')),
 }
 
 
 def inputs(profile):
     kernel, asset = MU300_ASSETS[profile]
-    return kernel, {**ASSETS, 'mu300': asset}
+    shared = {key: (*spec, RELEASE) for key, spec in ASSETS.items()}
+    return kernel, {**shared, 'mu300': (*asset, MU300_RELEASE)}
 
 
-def fetch(cache, name, size, checksum):
+def fetch(cache, name, size, checksum, release=RELEASE):
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
     destination = cache / name
     if destination.is_file() and destination.stat().st_size == size:
         if hashlib.sha256(destination.read_bytes()).hexdigest() == checksum:
             return destination
-    url = f'{RELEASE}/{name}'
+    url = f'{release}/{name}'
     for attempt in range(3):
         try:
             with urlopen(url, timeout=45) as response:

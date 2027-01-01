@@ -71,7 +71,7 @@ E5 用户可在 **设置 → 服务设置** 启用听筒静音，避免 SIP 通�
 
 `main` 更新后，GitHub Actions 会构建并校验两套 APK，然后更新 [OpenWrt ARM64 Release](https://github.com/kanoqwq/mifi-sip-openwrt/releases/tag/continuous)，提供每套 APK、归档和 SHA-256 校验值。
 
-Pro 6.12.94、MU300 6.18.54 和 MU300 7.2.8 的模块以及 MU300 DSP 由[独立音频资产 Release](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r26) 提供。对没有现成音频栈的 MU300，加载 DSP 时仍需目标固件已在启动阶段预留音频内存。
+MU300 6.18.54 和 7.2.8 的模块由[音频资产 r29](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r29) 提供。Pro 6.12.94 模块和 MU300 DSP 由[音频资产 r26](https://github.com/kanoqwq/mifi-sip-audio-assets/releases/tag/audio-r26) 提供。对没有现成音频栈的 MU300，加载 DSP 时仍需目标固件已在启动阶段预留音频内存。
 
 维护其他内核的模块时，可在已登记的工作区使用 `--apk-local`，并按需指定 `--mu300-module-profile` 或 `--mu300-dsp`。
 
