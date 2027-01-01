@@ -756,7 +756,7 @@ static int asoc_sprd_card_unref(struct snd_soc_card *card)
  * You could add some special settings in the respective machine driver.
  */
 int asoc_sprd_card_probe(struct platform_device *pdev,
-			 struct snd_soc_card **card)
+			 struct snd_soc_card **card, bool allow_disabled_node)
 {
 	struct sprd_card_data *priv;
 	struct snd_soc_dai_link *dai_link;
@@ -803,7 +803,7 @@ int asoc_sprd_card_probe(struct platform_device *pdev,
 	if (!priv->dai_props)
 		return -ENOMEM;
 
-	if (np && of_device_is_available(np)) {
+	if (np && (of_device_is_available(np) || allow_disabled_node)) {
 
 		ret = asoc_sprd_card_parse_of(np, priv);
 		if (ret < 0) {

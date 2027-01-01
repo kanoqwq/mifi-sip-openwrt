@@ -93,7 +93,7 @@ void asoc_sprd_card_set_init(struct asoc_sprd_ptr_num *pn);
 void asoc_sprd_card_set_bhpf(struct asoc_sprd_ptr_num *pn);
 int asoc_sprd_register_card(struct device *dev, struct snd_soc_card *card);
 int asoc_sprd_card_probe(struct platform_device *pdev,
-			 struct snd_soc_card **card);
+			 struct snd_soc_card **card, bool allow_disabled_node);
 void asoc_sprd_card_remove(struct platform_device *pdev);
 
 #endif /* __SPRD_ASOC_CARD_UTILS_H */
