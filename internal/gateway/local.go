@@ -17,15 +17,16 @@ type LocalPeer interface {
 	Close()
 }
 type LocalCall struct {
-	NativeID   string `json:"-"`
-	Local      bool   `json:"local"`
-	ID         string `json:"id"`
-	Owner      string `json:"owner"`
-	Slot       int    `json:"slot"`
-	Incoming   bool   `json:"incoming"`
-	Active     bool   `json:"active"`
-	EarlyMedia bool   `json:"early_media,omitempty"`
-	Number     string `json:"number,omitempty"`
+	NativeID    string `json:"-"`
+	Local       bool   `json:"local"`
+	ID          string `json:"id"`
+	Owner       string `json:"owner"`
+	Slot        int    `json:"slot"`
+	Incoming    bool   `json:"incoming"`
+	CaptureRate int    `json:"capture_rate,omitempty"`
+	Active      bool   `json:"active"`
+	EarlyMedia  bool   `json:"early_media,omitempty"`
+	Number      string `json:"number,omitempty"`
 }
 type LocalState struct {
 	Calls []e5.Call  `json:"calls"`
@@ -38,6 +39,9 @@ func (s *Server) localStateLocked() LocalState {
 	state := LocalState{Calls: append([]e5.Call{}, s.lastSnapshot.Calls...), Ready: s.lastSnapshot.ObserverReady, Error: s.localError}
 	if d := s.call; d != nil {
 		state.Call = &LocalCall{NativeID: d.cellID, ID: d.id, Owner: d.username, Slot: d.sim, Incoming: d.incoming, Active: d.active, EarlyMedia: d.earlyMedia, Local: d.local != nil}
+		if capture, ok := d.stream.(interface{ CaptureRate() int }); ok {
+			state.Call.CaptureRate = capture.CaptureRate()
+		}
 		for _, call := range s.lastSnapshot.Calls {
 			if call.ID == d.cellID && call.Card != nil && *call.Card == d.sim {
 				state.Call.Number = call.Number

@@ -1,8 +1,7 @@
 package media
 
-// pcmRate bridges the two telephony rates. The legacy recording, echo and
-// mailbox paths keep their existing 8 kHz PCM contract.
-func pcmRate(pcm []int16, from, to int) []int16 {
+// ConvertPCMRate bridges 8 kHz and 16 kHz mono telephony PCM.
+func ConvertPCMRate(pcm []int16, from, to int) []int16 {
 	if from == to || from == 0 || to == 0 {
 		return pcm
 	}

@@ -3,7 +3,7 @@ package media
 import "context"
 
 // PCMStream uses the very same exclusive ALSA bridge as SIP, without an RTP
-// socket or a second consumer of the downlink. Samples are mono PCM16/8 kHz.
+// socket or a second consumer of the downlink. Samples are mono PCM16 at the call media rate.
 type PCMStream interface {
 	Stream
 	Uplink() chan<- []int16

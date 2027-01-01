@@ -49,7 +49,7 @@ type Profile struct {
 	EchoCancellation bool    `json:"echo_cancellation"`
 }
 type ALSA struct {
-	Tap                                func(slot int, uplink bool, pcm []int16) // nonblocking private call-recording observer
+	Tap                                func(slot int, uplink bool, pcm []int16, rate int) // nonblocking private call-recording observer
 	Pro                                bool
 	MU300                              bool
 	ProfilePath, Listen                string
@@ -726,7 +726,7 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 	if err != nil {
 		return err
 	}
-	b.mediaRate = b.sampleRate()
+	b.mediaRate = b.SampleRate()
 	b.workerRate = b.mediaRate
 	if p.EchoCancellation {
 		// The mixed handset path uses the existing 8 kHz echo reference.
@@ -974,7 +974,7 @@ func (b *alsaBridge) uplink(w io.Writer) {
 			if b.earlyMedia.Load() {
 				frame = make([]int16, len(frame))
 			}
-			frame = pcmRate(frame, b.mediaRate, b.workerRate)
+			frame = ConvertPCMRate(frame, b.mediaRate, b.workerRate)
 			raw := make([]byte, len(frame)*2)
 			for i, v := range frame {
 				binary.LittleEndian.PutUint16(raw[i*2:], uint16(v))
@@ -991,7 +991,7 @@ func (b *alsaBridge) uplink(w io.Writer) {
 				raw = raw[n:]
 			}
 			if b.owner.Tap != nil {
-				b.owner.Tap(b.sim, true, pcmRate(frame, b.workerRate, 8000))
+				b.owner.Tap(b.sim, true, frame, b.workerRate)
 			}
 		}
 	}
@@ -1034,12 +1034,12 @@ func (b *alsaBridge) downlink(r io.Reader) {
 			b.echo.Cancel(pcm)
 		}
 		if b.owner.Tap != nil {
-			b.owner.Tap(b.sim, false, pcmRate(pcm, b.workerRate, 8000))
+			b.owner.Tap(b.sim, false, pcm, b.workerRate)
 		}
 		select {
 		case <-b.ctx.Done():
 			return
-		case b.ToClient <- pcmRate(pcm, b.workerRate, b.mediaRate):
+		case b.ToClient <- ConvertPCMRate(pcm, b.workerRate, b.mediaRate):
 		default:
 		}
 	}

@@ -25,7 +25,12 @@ func (o *owner) Dial(context.Context, string, int) (string, error) {
 func (o *owner) Action(context.Context, string, string) error { return nil }
 func (o *owner) DTMF(context.Context, string, string) error   { return nil }
 
-type pcm struct{ *media.RTPSession }
+type pcm struct {
+	*media.RTPSession
+	captureRate int
+}
+
+func (p *pcm) CaptureRate() int { return p.captureRate }
 
 func (p *pcm) Start(context.Context) error { return nil }
 
@@ -51,7 +56,7 @@ func wait(t *testing.T, f func() bool) {
 		time.Sleep(time.Millisecond)
 	}
 }
-func setup(t *testing.T) (*Manager, string, context.CancelFunc) {
+func setup(t *testing.T, captureRates ...int) (*Manager, string, context.CancelFunc) {
 	c := config.Default()
 	c.Enabled = true
 	g, e := gateway.New(c)
@@ -60,7 +65,11 @@ func setup(t *testing.T) (*Manager, string, context.CancelFunc) {
 	}
 	o := &owner{}
 	g.Calls = o
-	g.Media = provider{&pcm{media.NewPCMSession()}}
+	p := &pcm{RTPSession: media.NewPCMSession()}
+	if len(captureRates) > 0 {
+		p.captureRate = captureRates[0]
+	}
+	g.Media = provider{p}
 	id, e := g.LocalDial("browser", 1, "12345", &peer{})
 	if e != nil {
 		t.Fatal(e)
@@ -97,9 +106,9 @@ func TestDuplexRecordingOwnershipPlaybackAndCallSurvivesStop(t *testing.T) {
 	if e = m.Store.Delete(rid); e == nil {
 		t.Fatal("deleted active recording")
 	}
-	m.Tap(0, false, []int16{10000})
-	m.Tap(1, true, []int16{2000, 4000})
-	m.Tap(1, false, []int16{1000, -2000})
+	m.Tap(0, false, []int16{10000}, mailbox.SampleRate)
+	m.Tap(1, true, []int16{2000, 4000}, mailbox.SampleRate)
+	m.Tap(1, false, []int16{1000, -2000}, mailbox.SampleRate)
 	if e = m.Stop(id, "other-browser"); e == nil {
 		t.Fatal("foreign recording stopped")
 	}
@@ -135,7 +144,11 @@ func TestCallEndFinalizesAndAudioTapNeverWaitsForManagement(t *testing.T) {
 	}
 	m.mu.Lock()
 	done := make(chan struct{})
-	go func() { m.Tap(1, true, []int16{50}); m.Tap(1, false, []int16{100}); close(done) }()
+	go func() {
+		m.Tap(1, true, []int16{50}, mailbox.SampleRate)
+		m.Tap(1, false, []int16{100}, mailbox.SampleRate)
+		close(done)
+	}()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
@@ -148,5 +161,22 @@ func TestCallEndFinalizesAndAudioTapNeverWaitsForManagement(t *testing.T) {
 	rows, e := m.Store.List()
 	if e != nil || len(rows) != 1 || rows[0].State != "saved" {
 		t.Fatal(rows, e)
+	}
+}
+
+func TestDuplexRecordingUsesWidebandCaptureRate(t *testing.T) {
+	m, id, _ := setup(t, mailbox.WidebandSampleRate)
+	rid, err := m.Start(id, "browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Tap(1, true, make([]int16, 320), mailbox.WidebandSampleRate)
+	m.Tap(1, false, make([]int16, 320), mailbox.WidebandSampleRate)
+	if err := m.Stop(id, "browser"); err != nil {
+		t.Fatal(err)
+	}
+	audio, size, err := m.Store.AudioChunk(rid, 0)
+	if err != nil || size != 684 || binary.LittleEndian.Uint32(audio[24:28]) != mailbox.WidebandSampleRate {
+		t.Fatal("wideband call was not saved at 16 kHz", err, size)
 	}
 }

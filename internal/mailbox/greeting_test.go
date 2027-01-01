@@ -95,7 +95,7 @@ func TestGreetingRetainsOriginalBytesAndExistingTelephonePCM(t *testing.T) {
 	if e := uploadGreetingTest(t, s, 1, bundle); e != nil {
 		t.Fatal(e)
 	}
-	pcm, e := s.Greeting(1)
+	pcm, _, e := s.Greeting(1)
 	if e != nil || !bytes.Equal(pcm, call[44:]) {
 		t.Fatal("telephone playback changed", e)
 	}
@@ -137,7 +137,7 @@ func TestGreetingRetainsOriginalBytesAndExistingTelephonePCM(t *testing.T) {
 	if e = fresh.DeleteGreeting(1); e != nil {
 		t.Fatal(e)
 	}
-	got, e = fresh.Greeting(1)
+	got, _, e = fresh.Greeting(1)
 	if e != nil || !bytes.Equal(got, DefaultGreeting()) {
 		t.Fatal("restore resurrected an old upload", e)
 	}
@@ -156,7 +156,7 @@ func TestGreetingLongerThanThirtySecondsFitsQuota(t *testing.T) {
 	if err := uploadGreetingTest(t, s, 0, bundle); err != nil {
 		t.Fatal("valid greeting over 30 seconds rejected", err)
 	}
-	pcm, err := s.Greeting(0)
+	pcm, _, err := s.Greeting(0)
 	if err != nil || int64(len(pcm)) != callBytes {
 		t.Fatal("long greeting was not retained", len(pcm), err)
 	}

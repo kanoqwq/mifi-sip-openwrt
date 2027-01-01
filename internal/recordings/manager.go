@@ -10,6 +10,7 @@ import (
 
 	"github.com/kanoqwq/e5-sip-gateway/internal/gateway"
 	"github.com/kanoqwq/e5-sip-gateway/internal/mailbox"
+	"github.com/kanoqwq/e5-sip-gateway/internal/media"
 )
 
 type Status struct {
@@ -21,14 +22,16 @@ type Status struct {
 	Error     string `json:"error,omitempty"`
 }
 type frame struct {
-	up  bool
-	pcm []int16
+	up   bool
+	rate int
+	pcm  []int16
 }
 type capture struct {
 	stopped           atomic.Bool
 	overflow          sync.Once
 	id, owner, callID string
 	slot              int
+	rate              int
 	recorder          *mailbox.Recorder
 	queue             chan frame
 	stop, done        chan struct{}
@@ -112,11 +115,15 @@ func (m *Manager) Start(callID, owner string) (string, error) {
 			break
 		}
 	}
-	seconds, err := m.Store.CapacitySeconds()
+	rate := mailbox.SampleRate
+	if call.CaptureRate == mailbox.WidebandSampleRate {
+		rate = call.CaptureRate
+	}
+	seconds, err := m.Store.CapacitySeconds(rate)
 	if err != nil {
 		return "", err
 	}
-	rec, err := m.Store.Begin(call.Slot, number, seconds)
+	rec, err := m.Store.BeginAt(call.Slot, number, seconds, rate, 0)
 	if err != nil {
 		return "", err
 	}
@@ -125,7 +132,7 @@ func (m *Manager) Start(callID, owner string) (string, error) {
 		rec.Cancel()
 		return "", errors.New("call_not_owned")
 	}
-	c := &capture{id: rec.ID, owner: call.Owner, callID: callID, slot: call.Slot, recorder: rec, queue: make(chan frame, 100), stop: make(chan struct{}), done: make(chan struct{})}
+	c := &capture{id: rec.ID, owner: call.Owner, callID: callID, slot: call.Slot, rate: rate, recorder: rec, queue: make(chan frame, 100), stop: make(chan struct{}), done: make(chan struct{})}
 	m.current = c
 	m.pcm.Store(c)
 	m.lastError = ""
@@ -171,7 +178,7 @@ func (m *Manager) Close() {
 }
 
 // Tap observes already accepted PCM. It never consumes media channels or blocks audio.
-func (m *Manager) Tap(slot int, up bool, pcm []int16) {
+func (m *Manager) Tap(slot int, up bool, pcm []int16, rate int) {
 	c := m.pcm.Load()
 	if c == nil || c.stopped.Load() || c.slot != slot || len(pcm) == 0 {
 		return
@@ -187,11 +194,11 @@ func (m *Manager) Tap(slot int, up bool, pcm []int16) {
 			}()
 		})
 	}
-	if len(pcm) > 8000 {
+	if (rate != mailbox.SampleRate && rate != mailbox.WidebandSampleRate) || len(pcm) > rate {
 		stop("recording_capture_gap")
 		return
 	}
-	f := frame{up: up, pcm: append([]int16{}, pcm...)}
+	f := frame{up: up, rate: rate, pcm: append([]int16{}, pcm...)}
 	select {
 	case c.queue <- f:
 	default:
@@ -261,21 +268,22 @@ func (m *Manager) write(c *capture) {
 	var up []int16
 	reason := ""
 	consume := func(f frame) bool {
+		pcm := media.ConvertPCMRate(f.pcm, f.rate, c.rate)
 		if f.up {
-			up = append(up, f.pcm...)
-			if len(up) > 8000 {
+			up = append(up, pcm...)
+			if len(up) > c.rate {
 				reason = "recording_capture_gap"
 				return false
 			}
 			return true
 		}
 		// The existing continuous downlink capture is the audio clock. No poll/ticker.
-		mixed := make([]int16, len(f.pcm))
+		mixed := make([]int16, len(pcm))
 		n := len(up)
 		if n > len(mixed) {
 			n = len(mixed)
 		}
-		for i, v := range f.pcm {
+		for i, v := range pcm {
 			sum := int32(v)
 			if i < n {
 				sum += int32(up[i])

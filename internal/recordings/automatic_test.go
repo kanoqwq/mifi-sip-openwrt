@@ -2,6 +2,7 @@ package recordings
 
 import (
 	"context"
+	"github.com/kanoqwq/e5-sip-gateway/internal/mailbox"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,8 +18,8 @@ func TestAutomaticRecordingPersistenceManualStopAndNoRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(t, func() bool { return m.Status().Active })
-	m.Tap(1, true, []int16{2000, 4000})
-	m.Tap(1, false, []int16{1000, -2000})
+	m.Tap(1, true, []int16{2000, 4000}, mailbox.SampleRate)
+	m.Tap(1, false, []int16{1000, -2000}, mailbox.SampleRate)
 	if err := m.Stop(id, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func TestAutomaticRecordingFinishesOnCallEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(t, func() bool { return m.Status().Active })
-	m.Tap(1, false, []int16{1000, 2000})
+	m.Tap(1, false, []int16{1000, 2000}, mailbox.SampleRate)
 	if err := m.Gateway.LocalHangup("browser", id); err != nil {
 		t.Fatal(err)
 	}

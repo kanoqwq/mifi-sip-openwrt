@@ -62,7 +62,7 @@ func runVoicePlaybackAt(input io.Reader, ready io.Writer, rate int, open func() 
 		}
 		// The reference accumulates/resamples frames and blocks on the DSP.
 		// Do not pace it using another wall-clock timer.
-		pendingReference = append(pendingReference, pcmRate(frame, rate, 8000)...)
+		pendingReference = append(pendingReference, ConvertPCMRate(frame, rate, 8000)...)
 		xruns := writer.XRuns()
 		wrote, err := writer.Write(frame)
 		if err != nil {

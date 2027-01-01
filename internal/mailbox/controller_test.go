@@ -20,7 +20,7 @@ func TestVoicemailPadsPromptAndCapturesDownlinkDuringGreeting(t *testing.T) {
 	// Same non-frame-aligned length as the failing six-second prompt. The fake
 	// capture supplies the hardware clock, so the test needs no real-time sleep.
 	prompt := make([]int16, 49111)
-	rec, err := store.BeginWithExtraBytes(1, "12345", 5, int64(len(prompt)+SampleRate)*2)
+	rec, err := store.BeginAt(1, "12345", 5, SampleRate, int64(len(prompt)+SampleRate)*2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestVoicemailReceivesOnlyAfterRealRingAndRecordsOnlyDownlink(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	greeting, err := store.Greeting(1)
+	greeting, _, err := store.Greeting(1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,5 +415,67 @@ func TestEndedOrUnobservedCallsCannotBeAnsweredByOldTimer(t *testing.T) {
 	rows, err := store.List()
 	if err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
+	}
+}
+
+type ratedVoicemailPCM struct {
+	*testPCM
+	actual int
+}
+
+func (p *ratedVoicemailPCM) CaptureRate() int { return p.actual }
+
+func TestVoicemailRecordsNativeRateAndPreservesGreetingTiming(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		prefer                       bool
+		actual, streamRate, waveRate int
+	}{
+		{"default", false, 8000, 8000, 8000},
+		{"wideband", true, 16000, 16000, 16000},
+		{"device fallback", true, 8000, 16000, 8000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := testStore(t)
+			cfg := config.Default()
+			cfg.PreferWideband = tc.prefer
+			c := NewController(&gateway.Server{Config: cfg, Media: recordingProvider{}}, store)
+			settings := Defaults().Slots[0]
+			settings.GreetingDelayMS = 20
+			peer, err := c.prepare(0, "fixture", settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(peer.Close)
+			stream := &ratedVoicemailPCM{&testPCM{media.NewPCMSession()}, tc.actual}
+			stream.SetWideband(peer.Wideband())
+			if stream.SampleRate() != tc.streamRate {
+				t.Fatal("incorrect voicemail PCM request", stream.SampleRate())
+			}
+			if err := peer.Attach(context.Background(), stream); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 2; i++ {
+				stream.ToClient <- make([]int16, tc.streamRate/50)
+				select {
+				case pcm := <-stream.FromClient:
+					if len(pcm) != tc.streamRate/50 || (i == 0 && pcm[1] != 0) || (i == 1 && pcm[1] == 0) {
+						t.Fatal("greeting timing or rate changed", i, len(pcm))
+					}
+				case <-time.After(time.Second):
+					t.Fatal("missing greeting PCM")
+				}
+			}
+			peer.Close()
+			raw, size, err := store.AudioChunk(peer.rec.ID, 0)
+			if err != nil || size != int64(44+tc.waveRate/25) ||
+				int(binary.LittleEndian.Uint32(raw[24:])) != tc.waveRate {
+				t.Fatal("incorrect playable voicemail header or duration", size, err)
+			}
+			rows, err := store.List()
+			if err != nil || len(rows) != 1 || rows[0].Seconds != 0.02 {
+				t.Fatal("greeting wait recorded or sample duration miscalculated", rows, err)
+			}
+		})
 	}
 }

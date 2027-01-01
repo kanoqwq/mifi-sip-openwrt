@@ -28,26 +28,28 @@ type Recorder struct {
 	file     *os.File
 	bytes    int64
 	max      int64
+	reserved int64
+	rate     int
 	finished bool
 }
 
 func (s *Store) Begin(slot int, number string, maxSeconds int) (*Recorder, error) {
-	return s.BeginWithExtraBytes(slot, number, maxSeconds, 0)
+	return s.BeginAt(slot, number, maxSeconds, SampleRate, 0)
 }
 
 // BeginWithExtraBytes reserves additional audio capacity before the configured
 // recording window. Voicemail uses this for caller audio captured while its
 // greeting is playing; ordinary call recordings pass no extra bytes.
-func (s *Store) BeginWithExtraBytes(slot int, number string, maxSeconds int, extraBytes int64) (*Recorder, error) {
+func (s *Store) BeginAt(slot int, number string, maxSeconds, rate int, extraBytes int64) (*Recorder, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active != "" {
 		return nil, errors.New("recording_busy")
 	}
-	if slot < 0 || slot > 1 || maxSeconds < 5 || maxSeconds > s.recordingLimit() || len(number) > 128 || extraBytes < 0 {
+	if !validRate(rate) || slot < 0 || slot > 1 || maxSeconds < 5 || maxSeconds > s.recordingLimit() || len(number) > 128 || extraBytes < 0 {
 		return nil, errors.New("invalid_recording")
 	}
-	base := int64(maxSeconds) * BytesPerSecond
+	base := int64(maxSeconds) * int64(rate*2)
 	if extraBytes > maxMailboxAudioBytes-base {
 		return nil, errors.New("invalid_recording")
 	}
@@ -74,7 +76,7 @@ func (s *Store) BeginWithExtraBytes(slot int, number string, maxSeconds int, ext
 	if err != nil {
 		return nil, err
 	}
-	if _, err = f.Write(Header(0)); err != nil {
+	if _, err = f.Write(headerAt(0, rate)); err != nil {
 		f.Close()
 		os.Remove(path)
 		return nil, err
@@ -88,15 +90,35 @@ func (s *Store) BeginWithExtraBytes(slot int, number string, maxSeconds int, ext
 	s.reserved += reserve
 	s.active = id
 	s.signal("recording.started", id, slot)
-	return &Recorder{store: s, ID: id, slot: slot, file: f, max: max}, nil
+	return &Recorder{store: s, ID: id, slot: slot, file: f, max: max, reserved: reserve, rate: rate}, nil
 }
+
+// setRate may narrow a reserved recording before its first sample. The byte
+// reservation remains valid until the file and its index are finalized.
+func (r *Recorder) setRate(rate int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.finished || r.bytes != 0 || !validRate(rate) || rate > r.rate {
+		return errors.New("invalid_recording")
+	}
+	if r.rate == rate {
+		return nil
+	}
+	if _, err := r.file.WriteAt(headerAt(0, rate), 0); err != nil {
+		return err
+	}
+	r.max = r.max * int64(rate) / int64(r.rate)
+	r.rate = rate
+	return nil
+}
+
 func (r *Recorder) Write(pcm []int16) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.finished {
 		return errors.New("recording_closed")
 	}
-	if len(pcm) > SampleRate || r.bytes+int64(len(pcm)*2) > r.max {
+	if len(pcm) > r.rate || r.bytes+int64(len(pcm)*2) > r.max {
 		return errors.New("recording_limit")
 	}
 	b := make([]byte, len(pcm)*2)
@@ -118,7 +140,7 @@ func (r *Recorder) Finish(reason string) error {
 	}
 	r.finished = true
 	n := r.bytes / 2 * 2
-	_, err := r.file.WriteAt(Header(uint32(n)), 0)
+	_, err := r.file.WriteAt(headerAt(uint32(n), r.rate), 0)
 	if err == nil {
 		err = r.file.Truncate(n + 44)
 	}
@@ -133,7 +155,7 @@ func (r *Recorder) Finish(reason string) error {
 	}
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
-	r.store.reserved -= r.max + 65536
+	r.store.reserved -= r.reserved
 	if r.store.active == r.ID {
 		r.store.active = ""
 	}
@@ -141,7 +163,7 @@ func (r *Recorder) Finish(reason string) error {
 	if e := readJSON(r.store.meta(r.ID), &entry); e != nil {
 		return e
 	}
-	entry.Seconds = float64(n) / BytesPerSecond
+	entry.Seconds = float64(n) / float64(r.rate*2)
 	entry.State = "saved"
 	entry.Error = reason
 	if reason != "" {
@@ -175,7 +197,7 @@ func (r *Recorder) Cancel() error {
 	r.mu.Unlock()
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
-	r.store.reserved -= r.max + 65536
+	r.store.reserved -= r.reserved
 	if r.store.active == r.ID {
 		r.store.active = ""
 	}

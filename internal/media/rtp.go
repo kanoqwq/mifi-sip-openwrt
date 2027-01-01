@@ -89,7 +89,7 @@ func (s *RTPSession) SetWideband(enabled bool) {
 	s.mu.Unlock()
 }
 
-func (s *RTPSession) sampleRate() int {
+func (s *RTPSession) SampleRate() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.g722Payload != 0 || s.localWideband {

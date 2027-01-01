@@ -183,7 +183,7 @@ func (c *Controller) prepare(slot int, number string, settings SlotSettings) (*r
 	if err := ready.RecordingReady(); err != nil {
 		return nil, err
 	}
-	raw, err := c.Store.Greeting(slot)
+	raw, greetingRate, err := c.Store.Greeting(slot)
 	if err != nil {
 		return nil, err
 	}
@@ -194,12 +194,22 @@ func (c *Controller) prepare(slot int, number string, settings SlotSettings) (*r
 	// Capture starts when the greeting starts so callers may speak over it. The
 	// configured message limit still starts after the greeting, so reserve space
 	// for the greeting interval plus one audio frame of alignment.
-	extraBytes := int64(len(pcm)+SampleRate) * 2
-	rec, err := c.Store.BeginWithExtraBytes(slot, number, settings.MaxSeconds, extraBytes)
+	rate := SampleRate
+	if c.Gateway.Settings().PreferWideband {
+		rate = WidebandSampleRate
+	}
+	pcm = media.ConvertPCMRate(pcm, greetingRate, rate)
+	extraBytes := int64(len(pcm)+rate) * 2
+	rec, err := c.Store.BeginAt(slot, number, settings.MaxSeconds, rate, extraBytes)
+	if rate == WidebandSampleRate && err != nil && (err.Error() == "mailbox_quota_exceeded" || err.Error() == "mailbox_storage_full") {
+		pcm = media.ConvertPCMRate(pcm, rate, SampleRate)
+		rate = SampleRate
+		rec, err = c.Store.BeginAt(slot, number, settings.MaxSeconds, rate, int64(len(pcm)+rate)*2)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &recordPeer{controller: c, rec: rec, greeting: pcm, greetingMixPercent: settings.GreetingMixPercent, maxSeconds: settings.MaxSeconds, greetingDelaySamples: settings.GreetingDelayMS * SampleRate / 1000, bound: make(chan struct{})}, nil
+	return &recordPeer{controller: c, rec: rec, greeting: pcm, greetingMixPercent: settings.GreetingMixPercent, maxSeconds: settings.MaxSeconds, greetingDelaySamples: settings.GreetingDelayMS * rate / 1000, greetingRate: rate, bound: make(chan struct{})}, nil
 }
 
 type recordPeer struct {
@@ -207,6 +217,8 @@ type recordPeer struct {
 	rec                  *Recorder
 	greeting             []int16
 	greetingDelaySamples int
+	greetingRate         int
+	mediaRate            int
 	greetingMixPercent   int
 	maxSeconds           int
 	mu                   sync.Mutex
@@ -223,6 +235,8 @@ func (p *recordPeer) bind(owner, id string) {
 	p.owner, p.id = owner, id
 	close(p.bound)
 }
+func (p *recordPeer) Wideband() bool { return p.greetingRate == WidebandSampleRate }
+
 func (p *recordPeer) Ready() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -236,6 +250,23 @@ func (p *recordPeer) Attach(ctx context.Context, stream media.PCMStream) error {
 	defer p.mu.Unlock()
 	if p.closed || p.attached || ctx.Err() != nil {
 		return errors.New("mailbox_closed")
+	}
+	p.mediaRate = SampleRate
+	if rated, ok := stream.(interface{ SampleRate() int }); ok && validRate(rated.SampleRate()) {
+		p.mediaRate = rated.SampleRate()
+	}
+	greetingRate := p.greetingRate
+	if greetingRate == 0 {
+		greetingRate = SampleRate
+	}
+	p.greeting = media.ConvertPCMRate(p.greeting, greetingRate, p.mediaRate)
+	p.greetingDelaySamples = p.greetingDelaySamples * p.mediaRate / greetingRate
+	recordRate := p.mediaRate
+	if capture, ok := stream.(interface{ CaptureRate() int }); ok && validRate(capture.CaptureRate()) {
+		recordRate = min(recordRate, capture.CaptureRate())
+	}
+	if err := p.rec.setRate(recordRate); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel
@@ -274,7 +305,7 @@ func (p *recordPeer) capture(ctx context.Context, stream media.PCMStream) {
 				p.stopCall(ctx)
 				return
 			}
-			if len(frame) == 0 || len(frame) > SampleRate {
+			if len(frame) == 0 || len(frame) > p.mediaRate {
 				reason = "invalid_capture_frame"
 				p.stopCall(ctx)
 				return
@@ -300,7 +331,7 @@ func (p *recordPeer) capture(ctx context.Context, stream media.PCMStream) {
 						captured[i] = mixGreetingSample(captured[i], greeting[i], p.greetingMixPercent)
 					}
 				}
-				if err := p.rec.Write(captured); err != nil {
+				if err := p.rec.Write(media.ConvertPCMRate(captured, p.mediaRate, p.rec.rate)); err != nil {
 					reason = "recording_write_failed"
 					p.stopCall(ctx)
 					return

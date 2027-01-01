@@ -9,11 +9,17 @@ import (
 )
 
 const SampleRate = 8000
+const WidebandSampleRate = 16000
 const BytesPerSecond = SampleRate * 2
 
-type WAV struct{ Offset, Bytes int64 }
+type WAV struct {
+	Offset, Bytes int64
+	Rate          int
+}
 
-// Inspect accepts PCM16 mono at 8 kHz, including valid RIFF metadata chunks.
+func validRate(rate int) bool { return rate == SampleRate || rate == WidebandSampleRate }
+
+// Inspect accepts PCM16 mono at 8 or 16 kHz, including valid RIFF metadata chunks.
 // It rejects truncated chunks, arithmetic wraparound and extra hidden audio.
 func Inspect(r io.ReaderAt, size, maxAudioBytes int64) (WAV, error) {
 	bad := errors.New("invalid_voicemail_wav")
@@ -48,16 +54,18 @@ func Inspect(r io.ReaderAt, size, maxAudioBytes int64) (WAV, error) {
 			if _, err := r.ReadAt(f[:], start); err != nil {
 				return WAV{}, bad
 			}
-			if binary.LittleEndian.Uint16(f[:2]) != 1 || binary.LittleEndian.Uint16(f[2:4]) != 1 || binary.LittleEndian.Uint32(f[4:8]) != SampleRate || binary.LittleEndian.Uint32(f[8:12]) != BytesPerSecond || binary.LittleEndian.Uint16(f[12:14]) != 2 || binary.LittleEndian.Uint16(f[14:16]) != 16 {
+			rate := int(binary.LittleEndian.Uint32(f[4:8]))
+			if binary.LittleEndian.Uint16(f[:2]) != 1 || binary.LittleEndian.Uint16(f[2:4]) != 1 || !validRate(rate) || binary.LittleEndian.Uint32(f[8:12]) != uint32(rate*2) || binary.LittleEndian.Uint16(f[12:14]) != 2 || binary.LittleEndian.Uint16(f[14:16]) != 16 {
 				return WAV{}, bad
 			}
 			format = true
+			wave.Rate = rate
 		case "data":
 			if data || n < 2 || n%2 != 0 || n > maxAudioBytes {
 				return WAV{}, bad
 			}
 			data = true
-			wave = WAV{Offset: start, Bytes: n}
+			wave.Offset, wave.Bytes = start, n
 		}
 		offset = start + n + (n & 1)
 	}
@@ -67,7 +75,9 @@ func Inspect(r io.ReaderAt, size, maxAudioBytes int64) (WAV, error) {
 	return wave, nil
 }
 
-func Header(bytes uint32) []byte {
+func Header(bytes uint32) []byte { return headerAt(bytes, SampleRate) }
+
+func headerAt(bytes uint32, rate int) []byte {
 	b := make([]byte, 44)
 	copy(b, "RIFF")
 	binary.LittleEndian.PutUint32(b[4:], bytes+36)
@@ -75,8 +85,8 @@ func Header(bytes uint32) []byte {
 	binary.LittleEndian.PutUint32(b[16:], 16)
 	binary.LittleEndian.PutUint16(b[20:], 1)
 	binary.LittleEndian.PutUint16(b[22:], 1)
-	binary.LittleEndian.PutUint32(b[24:], SampleRate)
-	binary.LittleEndian.PutUint32(b[28:], BytesPerSecond)
+	binary.LittleEndian.PutUint32(b[24:], uint32(rate))
+	binary.LittleEndian.PutUint32(b[28:], uint32(rate*2))
 	binary.LittleEndian.PutUint16(b[32:], 2)
 	binary.LittleEndian.PutUint16(b[34:], 16)
 	copy(b[36:], "data")

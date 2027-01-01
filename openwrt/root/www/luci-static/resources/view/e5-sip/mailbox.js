@@ -12,22 +12,22 @@ var reasons={invalid_greeting_mix:_('Greeting mix volume must be a whole number 
 function checked(result){if(!result||result.error)throw new Error(reasons[result&&result.error]||result&&result.error||_('Gateway did not answer.'));return result;}
 var button=sipui.button;
 var field=sipui.field;
-var maxMailboxBytes=64*1024*1024,maxGreetingSourceBytes=10*1024*1024;
+var maxMailboxBytes=64*1024*1024,maxGreetingSourceBytes=10*1024*1024,greetingRate=16000;
 function slotLabel(slot){return slot===0?_('Slot 0 (IMEI1)'):slot===1?_('Slot 1 (IMEI2)'):_('Unknown slot');}
 var activeDialog=null;
 function hide(){activeDialog=null;ui.hideModal();}
 function modal(title,content){activeDialog={title:title,content:content};sipui.modal(title,[E('div',{class:'e5sip-dialog'},content)]);}
-function pcmWave(samples){var buffer=new ArrayBuffer(44+samples.length*2),d=new DataView(buffer);function word(offset,s){for(var i=0;i<s.length;i++)d.setUint8(offset+i,s.charCodeAt(i));}word(0,'RIFF');d.setUint32(4,36+samples.length*2,true);word(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,16000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);word(36,'data');d.setUint32(40,samples.length*2,true);for(var i=0;i<samples.length;i++){var v=Math.max(-1,Math.min(1,samples[i]));d.setInt16(44+i*2,v<0?v*32768:v*32767,true);}return new Uint8Array(buffer);}
+function pcmWave(samples){var buffer=new ArrayBuffer(44+samples.length*2),d=new DataView(buffer);function word(offset,s){for(var i=0;i<s.length;i++)d.setUint8(offset+i,s.charCodeAt(i));}word(0,'RIFF');d.setUint32(4,36+samples.length*2,true);word(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,greetingRate,true);d.setUint32(28,greetingRate*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);word(36,'data');d.setUint32(40,samples.length*2,true);for(var i=0;i<samples.length;i++){var v=Math.max(-1,Math.min(1,samples[i]));d.setInt16(44+i*2,v<0?v*32768:v*32767,true);}return new Uint8Array(buffer);}
 function telephoneCopy(audio,Offline){
  function render(buffer,rate,filter){
   var offline=new Offline(1,Math.ceil(buffer.duration*rate),rate),source=offline.createBufferSource(),tail=source;source.buffer=buffer;
-  // Filter at the source rate BEFORE reducing to 8 kHz: browsers may use
+  // Filter at the source rate BEFORE reducing to 16 kHz: browsers may use
   // interpolation alone, folding high frequencies into the voice band.
-  if(filter)for(var k=0;k<4;k++){var low=offline.createBiquadFilter();low.type='lowpass';low.frequency.value=3400;low.Q.value=1/(2*Math.cos((2*k+1)*Math.PI/16));tail.connect(low);tail=low;}
+  if(filter)for(var k=0;k<4;k++){var low=offline.createBiquadFilter();low.type='lowpass';low.frequency.value=6800;low.Q.value=1/(2*Math.cos((2*k+1)*Math.PI/16));tail.connect(low);tail=low;}
   tail.connect(offline.destination);source.start();return offline.startRendering();
  }
- var prepared=audio.sampleRate>8000?render(audio,audio.sampleRate,true):Promise.resolve(audio);
- return prepared.then(function(filtered){return render(filtered,8000,false);});
+ var prepared=audio.sampleRate>greetingRate?render(audio,audio.sampleRate,true):Promise.resolve(audio);
+ return prepared.then(function(filtered){return render(filtered,greetingRate,false);});
 }
 function convert(file){
 	if(!file||file.size<1||file.size>maxGreetingSourceBytes)return Promise.reject(new Error(_('Choose a nonempty audio file smaller than 10 MiB.')));
@@ -36,7 +36,7 @@ function convert(file){
  var original,mime=(file.type||'application/octet-stream').split(';')[0].trim().toLowerCase();if(!/^audio\/[a-z0-9][a-z0-9.+-]{0,63}$/.test(mime))mime='application/octet-stream';
  var context=new Audio();return file.arrayBuffer().then(function(data){original=new Uint8Array(data);return context.decodeAudioData(data.slice(0));}).then(function(audio){
 	if(!isFinite(audio.duration)||audio.duration<=0)throw new Error(_('The greeting must be longer than zero seconds.'));
-	if(44+Math.ceil(audio.duration*8000)*2+original.byteLength+65536>maxMailboxBytes)throw new Error(_('The prepared greeting exceeds the mailbox storage quota.'));
+	if(44+Math.ceil(audio.duration*greetingRate)*2+original.byteLength+65536>maxMailboxBytes)throw new Error(_('The prepared greeting exceeds the mailbox storage quota.'));
   return telephoneCopy(audio,Offline);
 	}).then(function(audio){var wave=pcmWave(audio.getChannelData(0));if(wave.byteLength+original.byteLength+65536>maxMailboxBytes)throw new Error(_('The prepared greeting exceeds the mailbox storage quota.'));return mediaui.packGreeting(wave,original,mime);}).then(function(bundle){if(bundle.byteLength>maxMailboxBytes)throw new Error(_('The prepared greeting exceeds the mailbox storage quota.'));return bundle;}).finally(function(){return context.close();});
 }

@@ -3,6 +3,7 @@ package mailbox
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -193,7 +194,10 @@ func (s *Store) recordingLimit() int {
 	}
 	return MaxRecordingSeconds
 }
-func (s *Store) CapacitySeconds() (int, error) {
+func (s *Store) CapacitySeconds(rate int) (int, error) {
+	if !validRate(rate) {
+		return 0, errors.New("invalid_recording")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Reserve only available quota, with filesystem free-space validation in Begin.
@@ -210,7 +214,7 @@ func (s *Store) CapacitySeconds() (int, error) {
 	if free < available {
 		available = free
 	}
-	seconds := int(available / BytesPerSecond)
+	seconds := int(available / int64(rate*2))
 	if seconds > s.recordingLimit() {
 		seconds = s.recordingLimit()
 	}
@@ -264,7 +268,7 @@ func (s *Store) Init() error {
 			if final != nil {
 				wave, checkError := Inspect(final, finalInfo.Size(), maxMailboxAudioBytes)
 				if checkError == nil {
-					entry.Seconds = float64(wave.Bytes) / BytesPerSecond
+					entry.Seconds = float64(wave.Bytes) / float64(wave.Rate*2)
 					entry.State, entry.Error = state, why
 					final.Close()
 					if err = atomic(s.meta(id), entry); err != nil {
@@ -279,9 +283,20 @@ func (s *Store) Init() error {
 		}
 		if e == nil && info.Size() >= 46 && info.Size() <= maxMailboxAudioBytes+44 {
 			n := (info.Size() - 44) / 2 * 2
+			rate := SampleRate
 			file, e := os.OpenFile(part, os.O_RDWR, 0600)
 			if e == nil {
-				_, e = file.WriteAt(Header(uint32(n)), 0)
+				// The initial header records the rate even before lengths are
+				// committed. Repair the lengths and preserve that rate on restart.
+				var header [44]byte
+				if _, e = file.ReadAt(header[:], 0); e == nil {
+					rate = int(binary.LittleEndian.Uint32(header[24:28]))
+					if !validRate(rate) {
+						e = errors.New("invalid_voicemail_wav")
+					} else {
+						_, e = file.WriteAt(headerAt(uint32(n), rate), 0)
+					}
+				}
 				if e == nil {
 					e = file.Truncate(n + 44)
 				}
@@ -294,7 +309,7 @@ func (s *Store) Init() error {
 				e = os.Rename(part, s.audio(id))
 			}
 			if e == nil {
-				entry.Seconds = float64(n) / BytesPerSecond
+				entry.Seconds = float64(n) / float64(rate*2)
 			} else {
 				state, why = "error", "recording_recovery_failed"
 			}
@@ -484,27 +499,27 @@ func (s *Store) spaceLocked(reserve int64) error {
 	}
 	return nil
 }
-func (s *Store) Greeting(slot int) ([]byte, error) {
+func (s *Store) Greeting(slot int) ([]byte, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if slot < 0 || slot > 1 {
-		return nil, errors.New("invalid_slot")
+		return nil, 0, errors.New("invalid_slot")
 	}
 	f, size, err := s.openGreetingLocked(slot)
 	if os.IsNotExist(err) {
-		return DefaultGreeting(), nil
+		return DefaultGreeting(), SampleRate, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer f.Close()
 	part, _, err := greetingParts(f, size, false)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	data := make([]byte, part.wave.Bytes)
 	_, err = f.ReadAt(data, part.offset+part.wave.Offset)
-	return data, err
+	return data, part.wave.Rate, err
 }
 func (s *Store) DeleteGreeting(slot int) error {
 	s.mu.Lock()

@@ -120,7 +120,7 @@ func TestGreetingUploadIsBoundedOrderedAndSlotScoped(t *testing.T) {
 	if _, err = s.UploadChunk(id, n, wave[100:], true); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Greeting(1)
+	got, _, err := s.Greeting(1)
 	if err != nil || !bytes.Equal(got, pcm) {
 		t.Fatal("greeting corrupted", err)
 	}
@@ -173,7 +173,7 @@ func TestTraversalSymlinksQuotaAndRingBudgetAreRejected(t *testing.T) {
 	if err := os.Symlink("/dev/null", filepath.Join(s.Root, "greeting-0.wav")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Greeting(0); err == nil {
+	if _, _, err := s.Greeting(0); err == nil {
 		t.Fatal("followed symlink")
 	}
 	os.Remove(filepath.Join(s.Root, "greeting-0.wav"))
@@ -273,5 +273,45 @@ func TestRenameBeforeIndexCrashRecoversAndExpiredUploadDoesNotHoldQuota(t *testi
 	}
 	if err = fresh.UploadCancel(next); err != nil || fresh.reserved != 0 {
 		t.Fatal("reservation leaked", err, fresh.reserved)
+	}
+}
+
+func TestWidebandRecordingRecoveryPreservesRate(t *testing.T) {
+	for _, renamed := range []bool{false, true} {
+		s := testStore(t)
+		r, err := s.BeginAt(0, "", 5, WidebandSampleRate, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Write(make([]int16, 320)); err != nil {
+			t.Fatal(err)
+		}
+		if renamed {
+			if _, err := r.file.WriteAt(headerAt(640, WidebandSampleRate), 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := r.file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if renamed {
+			if err := os.Rename(s.audio(r.ID)+".part", s.audio(r.ID)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fresh := &Store{Root: s.Root}
+		if err := fresh.Init(); err != nil {
+			t.Fatal(err)
+		}
+		wave, size, err := fresh.AudioChunk(r.ID, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := Inspect(bytes.NewReader(wave), size, Quota)
+		rows, listErr := fresh.List()
+		if err != nil || info.Rate != WidebandSampleRate || listErr != nil ||
+			len(rows) != 1 || rows[0].Seconds != 0.02 || rows[0].State != "interrupted" {
+			t.Fatal(renamed, info, err, rows, listErr)
+		}
 	}
 }

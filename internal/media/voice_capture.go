@@ -104,7 +104,7 @@ func runVoiceCaptureAt(control io.Reader, output io.Writer, rate int, open func(
 		if n <= 0 || n > len(samples) {
 			return io.ErrNoProgress
 		}
-		frame := pcmRate(samples[:n], actual, rate)
+		frame := ConvertPCMRate(samples[:n], actual, rate)
 		for i, sample := range frame {
 			binary.LittleEndian.PutUint16(raw[2*i:], uint16(sample))
 		}
