@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os/exec"
 	"strconv"
@@ -15,21 +16,51 @@ import (
 // does not flash partitions or reserve RAM at runtime.
 // Readiness follows live devices, never bundle hashes, module names, kernel
 // release strings or plugin ownership of an already working driver stack.
-type Manager struct{ Root fs.FS }
+type Manager struct {
+	Root    fs.FS
+	failure string // Set during startup, before readiness is published.
+}
 
-func (m Manager) Prepare(ctx context.Context) error {
+func (m *Manager) Prepare(ctx context.Context) error {
 	if m.Ready() == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	if err := exec.CommandContext(ctx, "python3", "/usr/libexec/e5-sip-mu300-audio", "prepare").Run(); err != nil {
-		return errors.New("mu300_audio_not_initialized")
+	if _, err := exec.CommandContext(ctx, "python3", "/usr/libexec/e5-sip-mu300-audio", "prepare").Output(); err != nil {
+		m.failure = "mu300_audio_prepare_failed"
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			m.failure = "mu300_audio_prepare_timeout"
+		}
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code, detail := helperFailure(string(exitErr.Stderr))
+			if code != "" && ctx.Err() == nil {
+				m.failure = code
+			}
+			if detail != "" {
+				return fmt.Errorf("%s: %s", m.failure, detail)
+			}
+		}
+		return fmt.Errorf("%s: %w", m.failure, err)
 	}
+	m.failure = ""
 	return m.Ready()
 }
 
-func (m Manager) Ready() error {
+func helperFailure(stderr string) (string, string) {
+	for _, line := range strings.Split(stderr, "\n") {
+		payload, found := strings.CutPrefix(line, "MU300_AUDIO_ERROR ")
+		code, detail, hasDetail := strings.Cut(payload, ": ")
+		if found && hasDetail && strings.HasPrefix(code, "mu300_audio_") &&
+			strings.Trim(code, "abcdefghijklmnopqrstuvwxyz0123456789_") == "" {
+			return code, detail
+		}
+	}
+	return "", strings.TrimSpace(stderr)
+}
+
+func (m *Manager) Ready() error {
 	read := func(path string) []byte { b, _ := fs.ReadFile(m.Root, path); return b }
 	var state struct {
 		BootID      string `json:"boot_id"`
@@ -37,6 +68,9 @@ func (m Manager) Ready() error {
 	}
 	if json.Unmarshal(read("run/e5-sip/mu300-audio.json"), &state) != nil || !state.Initialized ||
 		state.BootID != strings.TrimSpace(string(read("proc/sys/kernel/random/boot_id"))) {
+		if m.failure != "" {
+			return errors.New(m.failure)
+		}
 		return errors.New("mu300_audio_not_initialized")
 	}
 	_, err := PCMCard(read("proc/asound/pcm"))

@@ -46,6 +46,18 @@ var errors = {
     interface_discovery_failed:_('Device addresses are unavailable. Enter the listener address manually.')
 };
 var audioReasons = {
+    mu300_audio_not_initialized:_('MU300 audio initialization has not completed.'),
+    mu300_audio_bundle_missing:_('The MU300 audio driver package is missing.'),
+    mu300_audio_asset_integrity_failed:_('A MU300 audio driver or DSP file failed its integrity check.'),
+    mu300_audio_module_kernel_mismatch:_('The running kernel rejected the MU300 audio module format. Check that the APK matches the kernel.'),
+    mu300_audio_module_symbols_missing:_('A MU300 audio module requires a kernel symbol or symbol version that is unavailable.'),
+    mu300_audio_module_load_failed:_('The kernel could not load a MU300 audio module. Check the system log.'),
+    mu300_audio_dsp_descriptor_mismatch:_('The MU300 DSP boot layout does not match the reserved memory.'),
+    mu300_audio_dsp_start_failed:_('The MU300 audio DSP could not start. Check the system log.'),
+    mu300_audio_dsp_unresponsive:_('The MU300 audio DSP did not answer the startup handshake.'),
+    mu300_audio_pcm_busy:_('An audio stream is already using the MU300 sound card.'),
+    mu300_audio_prepare_timeout:_('MU300 audio initialization timed out. Check the system log.'),
+    mu300_audio_prepare_failed:_('MU300 audio initialization failed. Check the system log.'),
     mu300_audio_board_mismatch:_('This device does not match the MU300 audio backend.'),
     mu300_audio_memory_layout_missing:_('The device tree does not describe the required MU300 audio memory layout.'),
     mu300_audio_memory_not_reserved:_('MU300 audio needs memory reserved before Linux starts. Audio drivers have not been loaded.'),

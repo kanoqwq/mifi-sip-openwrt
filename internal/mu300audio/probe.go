@@ -66,7 +66,7 @@ func Inspect(root fs.FS) Report {
 			}
 		}
 	}
-	for _, path := range []string{"dev/block/by-name/l_agdsp", "dev/block/by-name/l_agdsp_a", "dev/block/by-name/l_agdsp_b", "etc/e5-sip/mu300-audio/agdsp.bin"} {
+	for _, path := range []string{"dev/block/by-name/l_agdsp", "dev/block/by-name/l_agdsp_a", "dev/block/by-name/l_agdsp_b", "usr/lib/e5-sip/mu300-audio/agdsp.bin", "etc/e5-sip/mu300-audio/agdsp.bin"} {
 		// Stat only: a partition's presence is not firmware compatibility proof.
 		if info, e := fs.Stat(root, path); e == nil && !info.IsDir() {
 			r.Firmware = append(r.Firmware, "/"+path)

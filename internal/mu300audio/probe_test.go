@@ -30,7 +30,7 @@ func TestF50CurrentImageCannotUseUnreservedAudioRAM(t *testing.T) {
 	if got := Inspect(root).ReadyError().Error(); got != "mu300_audio_firmware_missing" {
 		t.Fatal(got)
 	}
-	root["etc/e5-sip/mu300-audio/agdsp.bin"] = &fstest.MapFile{Data: []byte("fixture")}
+	root["usr/lib/e5-sip/mu300-audio/agdsp.bin"] = &fstest.MapFile{Data: []byte("fixture")}
 	root["proc/asound/pcm"] = &fstest.MapFile{Data: []byte("01-53: FE_ST_VOICE_PCM_P : playback 1\n01-16: FE_ST_DUMP : capture 1\n")}
 	if got := Inspect(root).ReadyError().Error(); got != "mu300_audio_media_not_validated" {
 		t.Fatal(got)

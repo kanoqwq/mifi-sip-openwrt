@@ -13,7 +13,14 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 import time
+
+
+class AudioError(ValueError):
+    def __init__(self, code, detail):
+        super().__init__(detail)
+        self.code = 'mu300_audio_' + code
 
 
 def digest(path):
@@ -23,7 +30,7 @@ def digest(path):
 def platform_check(root):
     dt = root / 'proc/device-tree'
     if b'sprd,ums9620' not in (dt / 'compatible').read_bytes().split(b'\0'):
-        raise ValueError('Not an UMS9620 device tree')
+        raise AudioError('board_mismatch', 'Not an UMS9620 device tree')
     release = root / 'etc/mu300/release.json'
     try:
         profile = json.loads(release.read_text()).get('profile')
@@ -31,17 +38,20 @@ def platform_check(root):
         profile = None
     clients = all((root / ('opt/mu300/bin/' + name)).is_file() for name in ('mu300-at', 'mu300-sms'))
     if (root / 'etc/e5/device-profile').exists() or profile == 'e5' or not (profile == 'mu300' or clients):
-        raise ValueError('Not a MU300 installation')
+        raise AudioError('board_mismatch', 'Not a MU300 installation')
 
 
 def layout(root, image_size):
     platform_check(root)
     dt = root / 'proc/device-tree'
-    base, size = struct.unpack('>II', (dt / 'audio-mem-mgr/sprd,ddr32-dma').read_bytes())
-    command, length = struct.unpack('>II', (dt / 'audio-mem-mgr/sprd,cmdaddr').read_bytes())
+    try:
+        base, size = struct.unpack('>II', (dt / 'audio-mem-mgr/sprd,ddr32-dma').read_bytes())
+        command, length = struct.unpack('>II', (dt / 'audio-mem-mgr/sprd,cmdaddr').read_bytes())
+    except (FileNotFoundError, struct.error) as error:
+        raise AudioError('memory_layout_missing', str(error)) from error
     end = (command + length + (1 << 20) - 1) & ~((1 << 20) - 1)
     if not base or not size or not length or command < base + size or not 0 < end - base <= 16 << 20:
-        raise ValueError('Unrecognized audio DDR/command layout')
+        raise AudioError('memory_layout_missing', 'Unrecognized audio DDR/command layout')
     if image_size <= 0 or image_size % 4096 or end + image_size > 1 << 32:
         raise ValueError('DSP image does not fit a page-aligned DDR32 region')
     regions = [(base, end - base), (end, image_size)]
@@ -57,32 +67,38 @@ def layout(root, image_size):
                     if a <= cursor <= b:
                         next_cursor = max(next_cursor, b + 1)
             if next_cursor == cursor:
-                raise ValueError('Audio DDR is not reserved; do not load audio modules')
+                raise AudioError('memory_not_reserved', 'Audio DDR is not reserved; do not load audio modules')
             cursor = next_cursor
     return regions
 
 
 def inputs(assets, release=None, loaded=()):
-    record = json.loads((assets / 'BUILD.json').read_text())
+    manifest = assets / 'BUILD.json'
+    try:
+        record = json.loads(manifest.read_text())
+    except FileNotFoundError as error:
+        raise AudioError('bundle_missing', str(error)) from error
     for name in record['load_order']:
         if name in loaded:
             continue
         row = record['modules'][name]
         path = (assets / row['file']).resolve()
         if not path.is_relative_to(assets.resolve()) or digest(path) != row['sha256']:
-            raise ValueError('Module file failed integrity check: ' + name)
+            raise AudioError('asset_integrity_failed', 'Module file failed integrity check: ' + name)
     firmware = assets / 'agdsp.bin'
+    if not firmware.is_file():
+        raise AudioError('firmware_missing', str(firmware))
     receipt = assets / 'FIRMWARE.json'
     if not receipt.exists():
         receipt = assets / 'TRIAL.json'  # Older manually installed bundles.
     if receipt.exists() and digest(firmware) != json.loads(receipt.read_text())['firmware_sha256']:
-        raise ValueError('DSP sample integrity check failed')
+        raise AudioError('asset_integrity_failed', 'DSP sample integrity check failed')
     return record, firmware
 
 
 def descriptor(raw, base, size):
     if len(raw) != 40 or raw[:32].rstrip(b'\0') != b'agdsp' or struct.unpack_from('<II', raw, 32) != (base, size):
-        raise ValueError('DSP boot descriptor does not match reserved image region')
+        raise AudioError('dsp_descriptor_mismatch', 'DSP boot descriptor does not match reserved image region')
 
 
 def save(path, state):
@@ -165,6 +181,23 @@ def load_state(path, boot, legacy=Path('/run/e5-sip/mu300-trial-state.json')):
     return state
 
 
+def start_dsp(driver, firmware, region):
+    try:
+        descriptor((driver / 'ldinfo').read_bytes(), *region)
+        with (driver / 'stop').open('wb', buffering=0) as stream:
+            if stream.write(b'1') != 1:
+                raise OSError('Short DSP stop write')
+        with firmware.open('rb') as source, (driver / 'agdsp').open('wb', buffering=0) as target:
+            while chunk := source.read(4096):
+                if target.write(chunk) != len(chunk):
+                    raise OSError('Short DSP image write')
+        with (driver / 'start').open('wb', buffering=0) as stream:
+            if stream.write(b'1') != 1:
+                raise OSError('Short DSP start write')
+    except OSError as error:
+        raise AudioError('dsp_start_failed', str(error)) from error
+
+
 def prepare(assets):
     root = Path('/')
     platform_check(root)
@@ -175,7 +208,7 @@ def prepare(assets):
         return state  # No bundle, version or ownership requirement for working audio.
     for status in (root / 'proc/asound').glob('card*/pcm*/sub*/status'):
         if status.read_text().strip() != 'closed':
-            raise RuntimeError('An existing PCM is in use; refusing to reset DSP')
+            raise AudioError('pcm_busy', 'An existing PCM is in use; refusing to reset DSP')
     loaded = {line.split()[0] for line in Path('/proc/modules').read_text().splitlines()}
     loaded.update(p.name for p in (root / 'sys/module').iterdir())
     record, firmware = inputs(assets, loaded=loaded)
@@ -189,7 +222,18 @@ def prepare(assets):
                     f'dspbin_base={regions[1][0]:#x}', f'dspbin_size={regions[1][1]:#x}']
         elif name == 'snd_soc_sprd_card':
             args = ['dummy_on_defer=1']
-        subprocess.run(['insmod', str(assets / record['modules'][name]['file']), *args], check=True, timeout=25)
+        result = subprocess.run(
+            ['insmod', str(assets / record['modules'][name]['file']), *args],
+            capture_output=True, text=True, errors='replace', timeout=25)
+        if result.returncode:
+            message = (result.stderr.strip() or result.stdout.strip() or f'exit {result.returncode}')
+            reason = message.lower()
+            code = 'module_load_failed'
+            if 'invalid module format' in reason or 'exec format error' in reason or 'version magic' in reason:
+                code = 'module_kernel_mismatch'
+            elif 'unknown symbol' in reason or 'symbol version' in reason:
+                code = 'module_symbols_missing'
+            raise AudioError(code, f'{name}: {message}')
         state['owned_modules'].append(name)
         save(state_path, state)
     deadline = time.monotonic() + 10
@@ -200,22 +244,11 @@ def prepare(assets):
         except (FileNotFoundError, ValueError):
             pass
         if time.monotonic() >= deadline:
-            raise RuntimeError('Sound card probe incomplete; inspect deferred devices before proceeding')
+            raise AudioError('driver_stack_missing', 'Sound card probe incomplete; inspect deferred devices')
         time.sleep(0.1)
     if try_adopt(root, state, state_path):
         return state
-    driver = Path('/sys/devices/platform/audiocp_boot')
-    descriptor((driver / 'ldinfo').read_bytes(), *regions[1])
-    with (driver / 'stop').open('wb', buffering=0) as stream:
-        if stream.write(b'1') != 1:
-            raise OSError('Short DSP stop write')
-    with firmware.open('rb') as source, (driver / 'agdsp').open('wb', buffering=0) as target:
-        while chunk := source.read(4096):
-            if target.write(chunk) != len(chunk):
-                raise OSError('Short DSP image write')
-    with (driver / 'start').open('wb', buffering=0) as stream:
-        if stream.write(b'1') != 1:
-            raise OSError('Short DSP start write')
+    start_dsp(Path('/sys/devices/platform/audiocp_boot'), firmware, regions[1])
     deadline = time.monotonic() + 10
     while True:
         try:
@@ -223,7 +256,7 @@ def prepare(assets):
             break
         except OSError:
             if time.monotonic() >= deadline:
-                raise RuntimeError('DSP did not complete its wake handshake after image startup')
+                raise AudioError('dsp_unresponsive', 'DSP did not complete its wake handshake after image startup')
             time.sleep(0.1)
     state['initialized'] = True
     save(state_path, state)
@@ -251,4 +284,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as error:
+        code = getattr(error, 'code', 'mu300_audio_prepare_failed')
+        print(f'MU300_AUDIO_ERROR {code}: {error}', file=sys.stderr)
+        raise SystemExit(1)

@@ -42,3 +42,22 @@ func TestPCMCardUsesActualDirectionsAndCardRatherThanFixedNumbers(t *testing.T) 
 		}
 	}
 }
+
+func TestPrepareFailureShownUntilAudioIsReady(t *testing.T) {
+	code, detail := helperFailure("insmod output\nMU300_AUDIO_ERROR mu300_audio_module_kernel_mismatch: snd: invalid module format\n")
+	if code != "mu300_audio_module_kernel_mismatch" || detail != "snd: invalid module format" {
+		t.Fatal(code, detail)
+	}
+	root := fstest.MapFS{
+		"proc/sys/kernel/random/boot_id": {Data: []byte("boot\n")},
+	}
+	m := Manager{Root: root, failure: code}
+	if err := m.Ready(); err == nil || err.Error() != code {
+		t.Fatal("lost initialization reason", err)
+	}
+	root["run/e5-sip/mu300-audio.json"] = &fstest.MapFile{Data: []byte(`{"boot_id":"boot","initialized":true}`)}
+	root["proc/asound/pcm"] = &fstest.MapFile{Data: []byte("03-05: FE_ST_VOICE : playback 1 capture 1\n03-53: FE_ST_VOICE_PCM_P : playback 1\n03-16: FE_ST_DUMP : capture 1\n")}
+	if err := m.Ready(); err != nil {
+		t.Fatal("an old failure masked live audio", err)
+	}
+}
