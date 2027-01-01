@@ -8,7 +8,9 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"syscall"
 	"testing"
+	"time"
 )
 
 type captureFixture struct {
@@ -162,5 +164,61 @@ func TestWidebandCaptureFallsBackOnConfigureStartOrFirstRead(t *testing.T) {
 				t.Fatal(err, opened, narrow, rejectedStart, rejectedRead, out.Bytes())
 			}
 		})
+	}
+}
+
+type probeTimeoutCapture struct {
+	earlyCaptureFixture
+	probed int
+}
+
+func (f *probeTimeoutCapture) ProbeRead([]int16, time.Duration) (int, error) {
+	f.probed++
+	return 0, syscall.ETIMEDOUT
+}
+
+func (f *probeTimeoutCapture) WaitForReadiness(cancelFd int) (bool, error) {
+	var b [1]byte
+	_, err := syscall.Read(cancelFd, b[:])
+	return true, err
+}
+
+func TestWidebandCaptureFallsBackOnProbeTimeout(t *testing.T) {
+	var out bytes.Buffer
+	var opened []int
+	stalled := &probeTimeoutCapture{}
+	narrow := &captureFixture{}
+	err := runVoiceCaptureAt(bytes.NewReader([]byte{captureCmdStart, captureCmdStart}), &out, 16000, func(rate int) (voicePCMReader, error) {
+		opened = append(opened, rate)
+		if rate == 16000 {
+			return stalled, nil
+		}
+		return narrow, nil
+	}, true)
+	prefix := voiceCaptureReady + "\n" + voiceCaptureReady + "\n8000\n"
+	if !errors.Is(err, io.EOF) || !reflect.DeepEqual(opened, []int{16000, 8000}) ||
+		stalled.probed != 1 || stalled.closed != 1 || narrow.started != 1 ||
+		!bytes.HasPrefix(out.Bytes(), []byte(prefix)) || out.Len() != len(prefix)+8 {
+		t.Fatal(err, opened, stalled, narrow, out.Bytes())
+	}
+}
+
+func TestEarlyMediaWidebandCaptureFallsBackAfterCallActive(t *testing.T) {
+	var out bytes.Buffer
+	var opened []int
+	stalled := &probeTimeoutCapture{}
+	narrow := &earlyCaptureFixture{}
+	err := runVoiceCaptureAt(bytes.NewReader([]byte{captureCmdStartEarly, captureCmdEarlyActive}), &out, 16000, func(rate int) (voicePCMReader, error) {
+		opened = append(opened, rate)
+		if rate == 16000 {
+			return stalled, nil
+		}
+		return narrow, nil
+	}, true)
+	prefix := voiceCaptureReady + "\n16000\n" + voiceCaptureStarted + "\n"
+	if !errors.Is(err, io.EOF) || !reflect.DeepEqual(opened, []int{16000, 8000}) ||
+		stalled.probed != 1 || stalled.closed != 1 || !narrow.waiting || narrow.started != 1 || narrow.closed != 1 ||
+		!bytes.HasPrefix(out.Bytes(), []byte(prefix)) || out.Len() != len(prefix)+8 {
+		t.Fatal(err, opened, stalled, narrow, out.Bytes())
 	}
 }

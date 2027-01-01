@@ -17,6 +17,9 @@ func TestSDPNegotiationAndConstrainedPeer(t *testing.T) {
 	if err != nil || offer.TelephoneEvent != 103 || !offer.Address.IP.Equal(peer) {
 		t.Fatal(offer, err)
 	}
+	if _, err = ParseSDP([]byte(strings.Replace(string(body), "PCMU/8000", "PCMU/8000/1", 1)), peer); err != nil {
+		t.Fatal("valid PCMU/8000/1 mapping rejected", err)
+	}
 	for _, bad := range []string{strings.Replace(string(body), "RTP/AVP", "RTP/SAVP", 1), strings.Replace(string(body), "sendrecv", "inactive", 1), strings.Replace(string(body), "m=audio 20000", "m=audio 0", 1), strings.Replace(string(body), "PCMU/8000", "PCMA/8000", 1)} {
 		if _, err = ParseSDP([]byte(bad), peer); err == nil {
 			t.Fatal("invalid offer accepted", bad)

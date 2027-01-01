@@ -73,7 +73,7 @@ func ParseSDP(body []byte, peer net.IP, preferWideband ...bool) (Offer, error) {
 		if audio && (line == "a=inactive" || line == "a=sendonly" || line == "a=recvonly") {
 			return result, errors.New("duplex_audio_required")
 		}
-		if audio && strings.HasPrefix(line, "a=rtpmap:0 ") && len(fields) == 2 && !strings.EqualFold(fields[1], "PCMU/8000") {
+		if audio && strings.HasPrefix(line, "a=rtpmap:0 ") && len(fields) == 2 && !strings.EqualFold(fields[1], "PCMU/8000") && !strings.EqualFold(fields[1], "PCMU/8000/1") {
 			return result, errors.New("invalid_pcmu_mapping")
 		}
 	}

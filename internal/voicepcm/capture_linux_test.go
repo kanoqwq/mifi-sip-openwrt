@@ -214,3 +214,65 @@ func TestCaptureEndpointUsesNameAndDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureProbeReadTimesOutAndSkipsXRunRetry(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	c := &VoiceCapture{file: r, started: true, control: func(uintptr, unsafe.Pointer) error {
+		t.Fatal("ioctl called before readiness")
+		return nil
+	}}
+	start := time.Now()
+	n, err := c.ProbeRead(make([]int16, 16), 40*time.Millisecond)
+	if n != 0 || !errors.Is(err, syscall.ETIMEDOUT) || time.Since(start) > time.Second {
+		t.Fatal(n, err, time.Since(start))
+	}
+
+	calls := 0
+	noFile := &VoiceCapture{started: true, control: func(req uintptr, _ unsafe.Pointer) error {
+		calls++
+		if req != iocReadI {
+			t.Fatalf("probe attempted recovery ioctl %#x", req)
+		}
+		return syscall.EIO
+	}}
+	if n, err := noFile.ProbeRead(make([]int16, 16), 40*time.Millisecond); n != 0 || !errors.Is(err, syscall.EIO) || calls != 1 {
+		t.Fatal(n, err, calls)
+	}
+}
+
+func TestCaptureWaitForReadinessWakesOnCancelFd(t *testing.T) {
+	pcmR, pcmW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pcmR.Close()
+	defer pcmW.Close()
+	cancelR, cancelW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelR.Close()
+	c := &VoiceCapture{file: pcmR, started: true}
+	done := make(chan bool, 1)
+	go func() {
+		canceled, waitErr := c.WaitForReadiness(int(cancelR.Fd()))
+		if waitErr != nil {
+			t.Errorf("WaitForReadiness error: %v", waitErr)
+		}
+		done <- canceled
+	}()
+	cancelW.Close()
+	select {
+	case canceled := <-done:
+		if !canceled {
+			t.Fatal("expected cancel wakeup")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("WaitForReadiness did not wake on cancel fd")
+	}
+}

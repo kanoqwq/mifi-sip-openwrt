@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -56,6 +57,121 @@ func (c *VoiceCapture) WaitForSamples() error {
 		}
 	}
 	return nil
+}
+
+// WaitForReadiness waits until the PCM device is ready or cancelFd becomes
+// readable/closed, without polling timers or restarting the DSP.
+func (c *VoiceCapture) WaitForReadiness(cancelFd int) (bool, error) {
+	if c.file == nil {
+		return false, nil
+	}
+	fds := []unix.PollFd{
+		{Fd: int32(c.file.Fd()), Events: unix.POLLIN},
+		{Fd: int32(cancelFd), Events: unix.POLLIN},
+	}
+	for {
+		_, err := unix.Poll(fds, -1)
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if fds[0].Revents&unix.POLLNVAL != 0 {
+			return false, syscall.EBADF
+		}
+		if fds[0].Revents&(unix.POLLIN|unix.POLLERR|unix.POLLHUP) != 0 {
+			return false, nil
+		}
+		if fds[1].Revents != 0 {
+			return true, nil
+		}
+	}
+}
+
+// ProbeRead performs a single bounded capture read without XRUN/EIO retry
+// loops so wideband fallback can recover well within the gateway's startup
+// timeout when a driver accepts HW_PARAMS/START but never transfers frames.
+func (c *VoiceCapture) ProbeRead(samples []int16, timeout time.Duration) (int, error) {
+	if !c.started {
+		return 0, errors.New("capture_not_started")
+	}
+	if len(samples) == 0 {
+		return 0, nil
+	}
+	if c.file == nil {
+		for {
+			x := sndXferi{Buf: uintptr(unsafe.Pointer(&samples[0])), Frames: uint64(len(samples))}
+			err := c.control(iocReadI, unsafe.Pointer(&x))
+			runtime.KeepAlive(samples)
+			if err == nil && x.Result < 0 {
+				err = syscall.Errno(-x.Result)
+			}
+			if errors.Is(err, syscall.EINTR) {
+				continue
+			}
+			if err != nil {
+				return 0, err
+			}
+			if x.Result <= 0 || x.Result > int64(len(samples)) {
+				return 0, io.ErrNoProgress
+			}
+			return int(x.Result), nil
+		}
+	}
+	fd := int(c.file.Fd())
+	if c.wait == nil {
+		if err := syscall.SetNonblock(fd, true); err != nil {
+			return 0, err
+		}
+		defer syscall.SetNonblock(fd, false)
+	}
+	deadline := time.Now().Add(timeout)
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return 0, syscall.ETIMEDOUT
+		}
+		ms := int(remaining.Milliseconds())
+		if ms <= 0 {
+			ms = 1
+		}
+		ready, err := unix.Poll(fds, ms)
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if ready == 0 {
+			return 0, syscall.ETIMEDOUT
+		}
+		if fds[0].Revents&unix.POLLNVAL != 0 {
+			return 0, syscall.EBADF
+		}
+		for {
+			x := sndXferi{Buf: uintptr(unsafe.Pointer(&samples[0])), Frames: uint64(len(samples))}
+			err = c.control(iocReadI, unsafe.Pointer(&x))
+			runtime.KeepAlive(samples)
+			if err == nil && x.Result < 0 {
+				err = syscall.Errno(-x.Result)
+			}
+			if errors.Is(err, syscall.EINTR) {
+				continue
+			}
+			if errors.Is(err, syscall.EAGAIN) {
+				break
+			}
+			if err != nil {
+				return 0, err
+			}
+			if x.Result <= 0 || x.Result > int64(len(samples)) {
+				return 0, io.ErrNoProgress
+			}
+			return int(x.Result), nil
+		}
+	}
 }
 
 func OpenVoiceCapture() (*VoiceCapture, error) {

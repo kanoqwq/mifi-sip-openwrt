@@ -685,11 +685,22 @@ type alsaBridge struct {
 	earlyMediaMu                              sync.Mutex
 	earlyMediaCB                              func()
 	earlyMediaOnce                            sync.Once
+	earlyEnded                                chan struct{}
+	earlyEndOnce                              sync.Once
 	playbackErrors, captureErrors, mainErrors workerErrorTail
 }
 
-func (b *alsaBridge) Digits() <-chan rune      { return b.DTMF }
-func (b *alsaBridge) SetEarlyMedia(early bool) { b.earlyMedia.Store(early) }
+func (b *alsaBridge) Digits() <-chan rune { return b.DTMF }
+func (b *alsaBridge) SetEarlyMedia(early bool) {
+	was := b.earlyMedia.Swap(early)
+	if was && !early {
+		b.earlyMediaMu.Lock()
+		if b.earlyEnded != nil {
+			b.earlyEndOnce.Do(func() { close(b.earlyEnded) })
+		}
+		b.earlyMediaMu.Unlock()
+	}
+}
 func (b *alsaBridge) SetEarlyMediaCallback(fn func()) {
 	b.earlyMediaMu.Lock()
 	b.earlyMediaCB = fn
@@ -800,7 +811,12 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 		playReadyOutput.Close()
 		return err
 	}
-	defer captureControl.Close()
+	closeCaptureControl := true
+	defer func() {
+		if closeCaptureControl {
+			captureControl.Close()
+		}
+	}()
 	if err = playback.Start(); err != nil {
 		input.Close()
 		output.Close()
@@ -860,7 +876,13 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 	capturePrepared := make(chan struct{})
 	captureReprepared := make(chan struct{}, 1)
 	captureStarted := make(chan struct{})
+	b.earlyMediaMu.Lock()
+	if b.earlyEnded == nil {
+		b.earlyEnded = make(chan struct{})
+	}
+	earlyEnded := b.earlyEnded
 	waitEarlyMedia := b.owner.Pro && b.earlyMedia.Load()
+	b.earlyMediaMu.Unlock()
 	go func() {
 		defer b.wg.Done()
 		defer output.Close()
@@ -911,15 +933,15 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 			return errors.New("pcm_startup_timed_out")
 		}
 	}
-	startCapture := func() error {
+	startCapture := func(startCtx context.Context) error {
 		// Match stock HAL: playback ready and capture PREPARED, then native
 		// parameters, then explicit capture START. This also applies after
 		// a rejected 16 kHz START or first transfer reopens capture at 8 kHz.
-		if err := b.native.reapply(readyCtx); err != nil {
+		if err := b.native.reapply(startCtx); err != nil {
 			return err
 		}
 		if b.mutePhysicalMic {
-			value, err := mixer(readyCtx, card, "VBC ADC2 DG Set", "0,0")
+			value, err := mixer(startCtx, card, "VBC ADC2 DG Set", "0,0")
 			if err != nil {
 				return err
 			}
@@ -930,17 +952,17 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 		if b.ctx.Err() != nil {
 			return errors.New("pcm_stream_failed")
 		}
-		if readyCtx.Err() != nil || !b.native.ownsCall() {
+		if startCtx.Err() != nil || !b.native.ownsCall() {
 			return errors.New("native_audio_owner_mismatch")
 		}
-		command := byte(1)
+		command := byte(captureCmdStart)
 		if waitEarlyMedia {
-			command = 2
+			command = captureCmdStartEarly
 		}
 		_, err := captureControl.Write([]byte{command})
 		return err
 	}
-	if err = startCapture(); err != nil {
+	if err = startCapture(readyCtx); err != nil {
 		return err
 	}
 	ready := b.ready
@@ -949,22 +971,44 @@ func (b *alsaBridge) Start(ctx context.Context) (startErr error) {
 		// a hardware readiness requirement. Keep the same stream waiting for it.
 		ready = captureStarted
 	}
+	waitCtx := readyCtx
 	for ready != nil {
 		select {
 		case <-ready:
 			ready = nil
 		case <-captureReprepared:
-			if err = startCapture(); err != nil {
+			// Fallback reopens capture at 8 kHz and reapplies native controls;
+			// grant a fresh bounded window so slow control subprocesses do not
+			// trip the initial 16 kHz probe timeout.
+			fallbackCtx, fallbackCancel := context.WithTimeout(b.ctx, 4*time.Second)
+			defer fallbackCancel()
+			stopFallbackCaller := context.AfterFunc(ctx, fallbackCancel)
+			defer stopFallbackCaller()
+			waitCtx = fallbackCtx
+			if err = startCapture(waitCtx); err != nil {
 				return err
 			}
 		case <-b.ctx.Done():
 			return errors.New("pcm_stream_failed")
-		case <-readyCtx.Done():
+		case <-waitCtx.Done():
 			return errors.New("pcm_startup_timed_out")
 		}
 	}
 	if !b.native.ownsCall() {
 		return errors.New("native_audio_owner_mismatch")
+	}
+	if waitEarlyMedia && b.workerRate == 16000 {
+		closeCaptureControl = false
+		b.wg.Add(1)
+		go func() {
+			defer b.wg.Done()
+			defer captureControl.Close()
+			select {
+			case <-earlyEnded:
+				_, _ = captureControl.Write([]byte{captureCmdEarlyActive})
+			case <-b.ctx.Done():
+			}
+		}()
 	}
 	b.startComplete = true
 	return nil

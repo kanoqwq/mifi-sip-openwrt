@@ -75,8 +75,12 @@ func runVoicePlaybackAt(input io.Reader, ready io.Writer, rate int, open func() 
 			}
 		} else if wrote {
 			// Acknowledge accepted PCM, not network enqueue or pipe write time.
-			if err = writePlaybackEvent(ready, 'P', pendingReference); err != nil {
-				return err
+			for len(pendingReference) > 0 {
+				chunk := min(len(pendingReference), 320)
+				if err = writePlaybackEvent(ready, 'P', pendingReference[:chunk]); err != nil {
+					return err
+				}
+				pendingReference = pendingReference[chunk:]
 			}
 			pendingReference = nil
 		}

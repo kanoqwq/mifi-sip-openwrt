@@ -135,3 +135,33 @@ func TestPlaybackReferenceRejectsMalformedOrUnboundedEvents(t *testing.T) {
 		}
 	}
 }
+
+type threeFramePeriodPCM struct{ calls int }
+
+func (f *threeFramePeriodPCM) Write([]int16) (bool, error) {
+	f.calls++
+	return f.calls%3 == 0, nil
+}
+func (f *threeFramePeriodPCM) Close()     {}
+func (f *threeFramePeriodPCM) XRuns() int { return 0 }
+
+func TestPlaybackReferenceChunksLargeAcceptedPeriods(t *testing.T) {
+	raw := make([]byte, 3*320)
+	for i := 0; i < len(raw)/2; i++ {
+		binary.LittleEndian.PutUint16(raw[i*2:], uint16(i))
+	}
+	var output bytes.Buffer
+	f := &threeFramePeriodPCM{}
+	if err := runVoicePlayback(bytes.NewReader(raw), &output, func() (voicePCMWriter, error) { return f, nil }); err != nil {
+		t.Fatal(err)
+	}
+	reader := bytes.NewReader(output.Bytes()[len(voicePlaybackReady)+1:])
+	first, reset, err := readPlaybackEvent(reader)
+	if err != nil || reset || len(first) != 320 || first[0] != 0 || first[319] != 319 {
+		t.Fatal("wrong first chunk", len(first), reset, err)
+	}
+	second, reset, err := readPlaybackEvent(reader)
+	if err != nil || reset || len(second) != 160 || second[0] != 320 || second[159] != 479 {
+		t.Fatal("wrong second chunk", len(second), reset, err)
+	}
+}
