@@ -147,7 +147,7 @@ func run() error {
 	path := flags.String("config", "/etc/e5-sip/config.json", "Configuration file")
 	status := flags.String("status", "/run/e5-sip/status.json", "Runtime status file")
 	flags.Bool("media-trial", false, "Deprecated compatibility flag; has no effect")
-	audioBundle := flags.String("pro-audio-bundle", "/usr/lib/e5-sip/pro-audio", "Pro audio module bundle directory")
+	audioBundle := flags.String("pro-audio-bundle", "", "Pro audio module bundle directory (auto-selected when empty)")
 	if cmd == "rpc" {
 		if len(os.Args) != 4 || os.Args[2] != "call" {
 			return fmt.Errorf("invalid_rpc_invocation")
@@ -252,7 +252,9 @@ func run() error {
 		inboxName = "pro-sms-delivery.json"
 		if runtime.Pro {
 			manager := proaudio.DefaultManager()
-			manager.Dir = *audioBundle
+			if *audioBundle != "" {
+				manager.Dir = *audioBundle
+			}
 			proAudioReady = manager.Ready
 			if e = manager.Prepare(ctx); e != nil {
 				log.Print("Pro audio unavailable: ", e)

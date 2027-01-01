@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 type Module struct {
@@ -120,8 +121,31 @@ func (SystemHost) Load(ctx context.Context, path string) error {
 	return nil
 }
 func (SystemHost) Attach(ctx context.Context) error {
-	_, err := InitDSP(ctx, SysfsDSP{BootDir: "/sys/bus/platform/devices/audiocp_boot"})
-	return err
+	dsp := SysfsDSP{BootDir: "/sys/bus/platform/devices/audiocp_boot"}
+	_, err := InitDSP(ctx, dsp)
+	if err == nil {
+		return nil
+	}
+	// On V610/MU3353 devices where UEFI skips booting audio cp ("audio cp no need boot!"),
+	// l_agdsp carries a 512-byte DHTB wrapper and must be cold-booted from Linux.
+	image, fwErr := SelectFirmware(os.DirFS("/"), "")
+	if fwErr != nil || image.PayloadOffset == 0 {
+		return err
+	}
+	if _, loadErr := LoadDSP(ctx, dsp, image); loadErr != nil {
+		return errors.Join(err, loadErr)
+	}
+	timer := time.NewTimer(800 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+	}
+	if exErr := dsp.Exchange(); exErr != nil {
+		return errors.Join(errors.New("pro_audio_cold_boot_exchange_failed"), exErr)
+	}
+	return nil
 }
 func (SystemHost) PCMTable() ([]byte, error) { return os.ReadFile("/proc/asound/pcm") }
 
@@ -135,7 +159,12 @@ type Manager struct {
 var moduleName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
 func DefaultManager() Manager {
-	return Manager{Dir: "/usr/lib/e5-sip/pro-audio", State: "/run/e5-sip/pro-audio.json", Lock: "/run/e5-sip/pro-audio.lock", Host: SystemHost{}}
+	return Manager{
+		Dir:   SelectBundleDir("/usr/lib/e5-sip/pro-audio", "/usr/lib/e5-sip/pro-audio-v610"),
+		State: "/run/e5-sip/pro-audio.json",
+		Lock:  "/run/e5-sip/pro-audio.lock",
+		Host:  SystemHost{},
+	}
 }
 func (m Manager) manifest() (ModuleManifest, string, error) {
 	var v ModuleManifest

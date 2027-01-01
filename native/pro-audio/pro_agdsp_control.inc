@@ -12,7 +12,34 @@ static ssize_t pro_start_operation(void *context)
 	struct audcp_boot_data *data = dev_get_drvdata(request->dev);
 	ssize_t ret;
 	unsigned int i;
+	wmb();
 	ret = start_store_unlocked(request->dev, request->attr, request->buf, request->count);
+#if IS_ENABLED(CONFIG_UNISOC_AUDIO_SOC_N5)
+	if (ret >= 0) {
+		void __iomem *cs_reg;
+		/* Match UMS9632 UEFI cold-boot sequence when bootloader skipped audio cp:
+		 * enable auto-shutdown on sys/core, release debug/CS gate 0x7800a420,
+		 * and set AON_APB_EB1 bit 2 (0x64900004). */
+		regmap_update_bits(data->ctrl_rmaps[AUDCPBOOT_CTRL_SYS_SHUTDOWN],
+				data->ctrl_reg[AUDCPBOOT_CTRL_SYS_SHUTDOWN],
+				0x01000000, 0x01000000);
+		regmap_update_bits(data->ctrl_rmaps[AUDCPBOOT_CTRL_CORE_SHUTDOWN],
+				data->ctrl_reg[AUDCPBOOT_CTRL_CORE_SHUTDOWN],
+				0x01000000, 0x01000000);
+		cs_reg = ioremap(0x7800a420, 4);
+		if (cs_reg) {
+			u32 v = readl(cs_reg);
+			v &= ~0x8U;
+			writel(v, cs_reg);
+			v = readl(cs_reg);
+			v |= 0x4U;
+			writel(v, cs_reg);
+			iounmap(cs_reg);
+		}
+		regmap_update_bits(data->ctrl_rmaps[AUDCPBOOT_CTRL_BOOTPROTECT],
+				0x4, 0x4, 0x4);
+	}
+#endif
 	/* Snapshot while register access is still held, not after the idle gate
 	 * has closed. Reading boot_regs later only reads this saved snapshot. */
 	data->pro_boot_result = ret;

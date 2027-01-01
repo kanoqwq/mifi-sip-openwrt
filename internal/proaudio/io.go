@@ -42,9 +42,10 @@ func (d SysfsDSP) control(name string) error {
 	}
 	return nil
 }
-func (d SysfsDSP) Stop() error   { return d.control("stop") }
-func (d SysfsDSP) Start() error  { return d.control("start") }
-func (d SysfsDSP) Attach() error { return d.control("attach") }
+func (d SysfsDSP) Stop() error     { return d.control("stop") }
+func (d SysfsDSP) Start() error    { return d.control("start") }
+func (d SysfsDSP) Attach() error   { return d.control("attach") }
+func (d SysfsDSP) Exchange() error { return d.control("exchange") }
 func (d SysfsDSP) OpenUpload() (io.WriteCloser, error) {
 	return os.OpenFile(filepath.Join(d.BootDir, "agdsp"), os.O_WRONLY, 0)
 }

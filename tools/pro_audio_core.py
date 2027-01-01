@@ -37,9 +37,9 @@ def build(workspace, command, jobs=4):
         return _build_locked(workspace, command, jobs)
 
 
-def _build_locked(workspace, command, jobs):
-    source,objects=runpy.run_path(str(ROOT/'tools/pro_audio_layout.py'))['kernel_inputs'](workspace)
-    stage=workspace/'native/e5-sip-gateway/pro-audio-core'
+def _build_locked(workspace, command, jobs, layout=None, stage_suffix=''):
+    source,objects=runpy.run_path(str(ROOT/'tools/pro_audio_layout.py'))['kernel_inputs'](workspace, layout=layout)
+    stage=workspace/('native/e5-sip-gateway/pro-audio-core'+stage_suffix)
     # Match the live firmware ABI. No modules_prepare, Kconfig overrides on
     # disk, second source/object tree or stale module reuse.
     evidence=[objects/'.config',objects/'Module.symvers',objects/'include/generated/utsrelease.h']

@@ -313,17 +313,17 @@ def adapt_stack(relative, text):
     return text
 
 
-def build(workspace, command, jobs=4, stack=False):
+def build(workspace, command, jobs=4, stack=False, layout=None, stage_suffix=''):
     workspace=Path(workspace).resolve()
     with (workspace/'locks/openwrt-release.lock').open('a+') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         core=runpy.run_path(str(ROOT/'tools/pro_audio_core.py'))
         write=core['write_if_changed']
-        core_stage=core['_build_locked'](workspace,command,jobs)
-        source,objects=runpy.run_path(str(ROOT/'tools/pro_audio_layout.py'))['kernel_inputs'](workspace)
+        core_stage=core['_build_locked'](workspace,command,jobs,layout=layout,stage_suffix=stage_suffix)
+        source,objects=runpy.run_path(str(ROOT/'tools/pro_audio_layout.py'))['kernel_inputs'](workspace,layout=layout)
         evidence=[objects/'.config',objects/'Module.symvers',objects/'include/generated/utsrelease.h']
         kernel_before={str(p):sha(p) for p in evidence}
-        stage=workspace/('native/e5-sip-gateway/pro-audio-stack' if stack else 'native/e5-sip-gateway/pro-audio-vendor')
+        stage=workspace/(('native/e5-sip-gateway/pro-audio-stack' if stack else 'native/e5-sip-gateway/pro-audio-vendor')+stage_suffix)
         stage.mkdir(parents=True,exist_ok=True)
         vendor=ROOT/'native/pro-audio/vendor'
         origin=json.loads((vendor/'ORIGIN.json').read_text())
@@ -406,10 +406,10 @@ def build(workspace, command, jobs=4, stack=False):
         return stage
 
 
-def package(stage, destination, helper=None):
+def package(stage, destination, helper=None, stage_suffix=''):
     """A dependency-closed diagnostic candidate, with no install/start hooks."""
     stage=Path(stage)
-    core_stage=stage.parent/'pro-audio-core'
+    core_stage=stage.parent/('pro-audio-core'+stage_suffix)
     core=json.loads((core_stage/'BUILD.json').read_text())
     vendor=json.loads((stage/'BUILD.json').read_text())
     files={};details={}

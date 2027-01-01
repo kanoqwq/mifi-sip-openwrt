@@ -45,8 +45,11 @@ func LoadDSP(ctx context.Context, device DSPIO, image Firmware) (result LoadResu
 	}
 	defer source.Close()
 	// Check the selected image again on the same open handle used for upload.
-	var header [64]byte
-	if _, err = io.ReadFull(source, header[:]); err != nil || !bytes.HasPrefix(header[:], []byte("audio_dsp_image_")) {
+	_, _, payloadSize, header, err := parseDSPHeader(source)
+	if err != nil {
+		return result, ErrFirmwareHeader
+	}
+	if payloadSize > 0 && payloadSize > size {
 		return result, ErrFirmwareHeader
 	}
 	if err = ctx.Err(); err != nil {
@@ -67,7 +70,13 @@ func LoadDSP(ctx context.Context, device DSPIO, image Firmware) (result LoadResu
 	if err != nil {
 		return result, errors.New("pro_audio_upload_unavailable")
 	}
-	stream := io.MultiReader(bytes.NewReader(header[:]), source)
+	var stream io.Reader = io.MultiReader(bytes.NewReader(header[:]), source)
+	if payloadSize > 0 && payloadSize < size {
+		stream = io.MultiReader(
+			io.LimitReader(stream, int64(payloadSize)),
+			io.LimitReader(zeroReader{}, int64(size-payloadSize)),
+		)
+	}
 	checksum := crc32.NewIEEE()
 	var block [4096]byte
 	for done := uint32(0); done < size; done += uint32(len(block)) {
@@ -114,4 +123,11 @@ func LoadDSP(ctx context.Context, device DSPIO, image Firmware) (result LoadResu
 	}
 	complete = true
 	return LoadResult{Firmware: image, Bytes: size, BootRequested: true}, nil
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	clear(p)
+	return len(p), nil
 }

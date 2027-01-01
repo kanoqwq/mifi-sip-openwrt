@@ -4,6 +4,7 @@ package proaudio
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"io/fs"
@@ -15,9 +16,11 @@ var ErrFirmwareHeader = errors.New("pro_audio_firmware_header_unsupported")
 var ErrFirmwareChoice = errors.New("invalid_pro_audio_firmware_choice")
 
 type Firmware struct {
-	Path       string `json:"path"`
-	Version    string `json:"version"`
-	SelectedBy string `json:"selected_by"`
+	Path          string `json:"path"`
+	Version       string `json:"version"`
+	SelectedBy    string `json:"selected_by"`
+	PayloadOffset int64  `json:"payload_offset,omitempty"`
+	PayloadSize   uint32 `json:"payload_size,omitempty"`
 }
 
 // SelectFirmware only reads the DSP header. Recognizing its format is not a
@@ -55,29 +58,53 @@ func SelectFirmware(root fs.FS, choice string) (Firmware, error) {
 	return Firmware{}, ErrFirmwareUnavailable
 }
 
+func parseDSPHeader(r io.Reader) (version string, payloadOffset int64, payloadSize uint32, firstChunk [64]byte, err error) {
+	if _, err = io.ReadFull(r, firstChunk[:]); err != nil {
+		return "", 0, 0, firstChunk, ErrFirmwareHeader
+	}
+	if bytes.HasPrefix(firstChunk[:], []byte("DHTB\x01\x00\x00\x00")) {
+		payloadSize = binary.LittleEndian.Uint32(firstChunk[0x30:0x34])
+		if payloadSize <= 64 || payloadSize > 64<<20 {
+			return "", 0, 0, firstChunk, ErrFirmwareHeader
+		}
+		if _, err = io.CopyN(io.Discard, r, 512-64); err != nil {
+			return "", 0, 0, firstChunk, ErrFirmwareHeader
+		}
+		if _, err = io.ReadFull(r, firstChunk[:]); err != nil {
+			return "", 0, 0, firstChunk, ErrFirmwareHeader
+		}
+		payloadOffset = 512
+	}
+	name := firstChunk[:32]
+	if end := bytes.IndexByte(name, 0); end >= 0 {
+		name = name[:end]
+	}
+	if !bytes.HasPrefix(name, []byte("audio_dsp_image_")) || len(name) <= len("audio_dsp_image_") {
+		return "", 0, 0, firstChunk, ErrFirmwareHeader
+	}
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
+			return "", 0, 0, firstChunk, ErrFirmwareHeader
+		}
+	}
+	return string(name), payloadOffset, payloadSize, firstChunk, nil
+}
+
 func readFirmware(root fs.FS, path, reason string) (Firmware, error) {
 	f, err := root.Open(path)
 	if err != nil {
 		return Firmware{}, ErrFirmwareUnavailable
 	}
 	defer f.Close()
-	var header [64]byte
-	if _, err = io.ReadFull(f, header[:]); err != nil {
-		return Firmware{}, ErrFirmwareHeader
+	version, offset, size, _, err := parseDSPHeader(f)
+	if err != nil {
+		return Firmware{}, err
 	}
-	// The stock DSP image puts a zero-padded build string in its first 32
-	// bytes, then executable/load data. Do not strip a made-up 512-byte header.
-	name := header[:32]
-	if end := bytes.IndexByte(name, 0); end >= 0 {
-		name = name[:end]
-	}
-	if !bytes.HasPrefix(name, []byte("audio_dsp_image_")) || len(name) <= len("audio_dsp_image_") {
-		return Firmware{}, ErrFirmwareHeader
-	}
-	for _, c := range name {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
-			return Firmware{}, ErrFirmwareHeader
-		}
-	}
-	return Firmware{Path: "/" + path, Version: string(name), SelectedBy: reason}, nil
+	return Firmware{
+		Path:          "/" + path,
+		Version:       version,
+		SelectedBy:    reason,
+		PayloadOffset: offset,
+		PayloadSize:   size,
+	}, nil
 }

@@ -6,9 +6,9 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def kernel_inputs(workspace):
+def kernel_inputs(workspace, layout=None):
     workspace=Path(workspace).resolve()
-    config=Path(os.environ.get('E5_SIP_AUDIO_BUILD_LAYOUT',ROOT/'tools/audio-build-layout.json'))
+    config=Path(layout) if layout else Path(os.environ.get('E5_SIP_AUDIO_BUILD_LAYOUT',ROOT/'tools/audio-build-layout.json'))
     data=json.loads(config.read_text(encoding='utf-8'))
     if data.get('format')!=1:
         raise ValueError('Invalid audio build layout')
