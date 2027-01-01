@@ -85,11 +85,27 @@ func TestE5NativeVoiceFallback(t *testing.T) {
 	if _, err := os.Stat(a.ProfilePath); !os.IsNotExist(err) {
 		t.Fatalf("fallback created a user profile: %v", err)
 	}
-	write(a.BoardPath, "sprd,ums9230\x00")
-	if err := a.Ready(); err == nil || err.Error() != "media_profile_board_mismatch" {
-		t.Fatalf("different SoC accepted: %v", err)
+	for _, model := range []string{"yuanhang41s", "changxing60", "another-e5-device"} {
+		write(a.ModelPath, model)
+		write(a.BoardPath, "sprd,other-variant\x00")
+		if err := a.Ready(); err != nil {
+			t.Fatalf("%s could not use its native voice bridge: %v", model, err)
+		}
 	}
-	write(a.BoardPath, "sprd,ums9621\x00")
+	if err := os.Remove(a.ModelPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(a.BoardPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Ready(); err != nil {
+		t.Fatalf("missing firmware identity blocked the native bridge: %v", err)
+	}
+	a.E5VoiceTemplate = ""
+	if err := a.Ready(); err == nil || err.Error() != "media_profile_not_ready" {
+		t.Fatalf("missing native bridge enabled fallback: %v", err)
+	}
+	a.E5VoiceTemplate = "../../openwrt/root/usr/share/e5-sip/media/t551m.json"
 	write(a.ProfilePath, "invalid user profile")
 	if err := a.Ready(); err == nil || err.Error() != "invalid_media_profile" {
 		t.Fatalf("explicit profile was silently replaced: %v", err)

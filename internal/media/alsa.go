@@ -53,7 +53,7 @@ type ALSA struct {
 	Pro                                bool
 	MU300                              bool
 	ProfilePath, Listen                string
-	E5VoiceTemplate                    string // Shared native UMS9621 voice bridge for E5 devices without a local profile.
+	E5VoiceTemplate                    string // Shared native voice bridge for E5 devices without a local profile.
 	BoardPath, ModelPath               string
 	NativeStatusPath, NativeRoutesPath string
 	PCMPath                            string
@@ -121,30 +121,33 @@ func (a *ALSA) profile() (Profile, error) {
 	}
 	modelName := strings.TrimSpace(string(model))
 	if usingNativeTemplate {
-		if p.Backend != "e5" || p.Compatible != "sprd,ums9621" || err != nil || modelName == "" {
-			return p, errors.New("media_profile_board_mismatch")
+		if p.Backend != "e5" {
+			return p, errors.New("media_backend_mismatch")
 		}
-		// The shared E5 native voice service owns the local call. Use only
-		// its bridge endpoints and leave model-specific receiver routes to it.
+		// The firmware voice bridge owns the local call and the physical
+		// audio routes. Validate these SIP endpoints on the live sound card.
 		p.Model = modelName
+		p.Compatible = ""
 		p.Validated = false
 		p.Evidence = ""
-	}
-	if !a.MU300 && (err != nil || p.Model == "" || modelName != p.Model) {
-		return p, errors.New("media_profile_board_mismatch")
-	}
-	compatible, err := os.ReadFile(boardPath)
-	if err != nil {
-		return p, errors.New("media_board_unavailable")
-	}
-	match := false
-	for _, v := range strings.Split(string(compatible), "\x00") {
-		if v == p.Compatible && v != "" {
-			match = true
+	} else {
+		if !a.MU300 && (err != nil || p.Model == "" || modelName != p.Model) {
+			return p, errors.New("media_profile_board_mismatch")
 		}
-	}
-	if !match {
-		return p, errors.New("media_profile_board_mismatch")
+		compatible, err := os.ReadFile(boardPath)
+		if err != nil {
+			return p, errors.New("media_board_unavailable")
+		}
+		match := false
+		for _, value := range strings.Split(string(compatible), "\x00") {
+			if value == p.Compatible && value != "" {
+				match = true
+				break
+			}
+		}
+		if !match {
+			return p, errors.New("media_profile_board_mismatch")
+		}
 	}
 	if a.MU300 {
 		if a.Pro {

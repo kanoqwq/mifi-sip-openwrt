@@ -278,8 +278,10 @@ func run() error {
 	}
 	srv.MediaTrial = *mediaTrial
 	alsa := &media.ALSA{ProfilePath: filepath.Join(filepath.Dir(*path), "media.json"), Listen: cfg.Listen, Pro: runtime.Pro, MU300: runtime.MU300, NativeStatusPath: runtime.VoiceStatus, ProReady: proAudioReady, MU300Ready: mu300AudioReady}
-	if runtime.E5 {
-		alsa.E5VoiceTemplate = "/usr/share/e5-sip/media/t551m.json"
+	if !runtime.NativeOwner() {
+		if bridge, err := os.Stat("/usr/libexec/e5-voice-native"); err == nil && bridge.Mode().IsRegular() && bridge.Mode()&0111 != 0 {
+			alsa.E5VoiceTemplate = "/usr/share/e5-sip/media/t551m.json"
+		}
 	}
 	srv.Media = alsa
 	if err = srv.OpenInbox(filepath.Join(filepath.Dir(*path), inboxName)); err != nil {
