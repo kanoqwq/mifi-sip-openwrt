@@ -14,7 +14,8 @@ class Element {
  select(){}
  remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);}
 }
-const E=(tag,attrs,children)=>new Element(tag,attrs,children);
+// LuCI converts null entries inside a children array into text nodes.
+const E=(tag,attrs,children)=>new Element(tag,attrs,Array.isArray(children)?children.map(child=>child===null?'null':child):children);
 const walk=node=>node instanceof Element?[node,...node.children.flatMap(walk)]:[];
 const text=node=>node instanceof Element?node.children.map(text).join(''):String(node??'');
 const nodes=(node,tag)=>walk(node).filter(n=>n.tag===tag);
@@ -57,6 +58,16 @@ function fixture(){
 (async()=>{
  const f=await fixture().render(),p=f.panel;
  assert.equal(p.settingsFields.receiver,null,'Pro showed the E5 receiver setting');
+ assert.ok(!text(p.panes.settings).includes('null'),'unsupported setting rendered a null text node');
+ assert.ok(text(p.panes.settings).includes('Prefer HD calls'));
+ p.update({...f.status,bridge:{account:'phone',active:false,sim:0}});
+ assert.ok(!text(p.activity).includes('null'),'unsampled capture rate rendered a null text node');
+ p.update({...f.status,bridge:{account:'phone',active:true,sim:0,capture_rate:16000}});
+ assert.ok(text(p.activity).includes('16 kHz'));
+ p.update(f.status);
+ p.manualAccount({username:'disabled',enabled:false});
+ assert.ok(!text(f.modal).includes('null'),'disabled account rendered a null text node');
+ click(f.modal,'Close');
  const e5=fixture();e5.status.backend='';e5.status.e5_receiver_mute_supported=true;await e5.render();
  assert.ok(text(e5.panel.panes.settings).includes('Mute the E5 earpiece during SIP calls'));
  assert.equal(e5.panel.settingsFields.receiver.checked,false);

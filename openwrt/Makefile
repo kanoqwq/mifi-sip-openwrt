@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=e5-sip-gateway
 PKG_VERSION:=0.4.0
-PKG_RELEASE:=31
+PKG_RELEASE:=32
 PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=minikano <kanoqwq@qq.com>
